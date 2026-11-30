@@ -193,3 +193,9 @@ The following assumptions apply to `supabase/migrations/20261130120000_rls_polic
 - If RLS is already enabled on some tables in production, running `ENABLE ROW LEVEL SECURITY` again is idempotent.
 - The `create_order_with_items` and `finalize_customer_purchase` RPCs are `SECURITY DEFINER` and bypass RLS — they remain safe.
 
+---
+
+## Corte 7A — Test and Build Results
+
+Actual verification output is in `docs/SECURITY_TEST_RESULTS.md`.
+Summary: lint 0 errors, tsc clean, Vitest 23/23 passed, build successful, Playwright 10 live / 6 skipped / 0 failed.
