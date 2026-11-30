@@ -115,6 +115,75 @@ de servicio fija por estación si se prefiere un flujo sin login individual
 (ej. `plancha@cachuburger.com`), pero la contraseña vive en el servidor, no
 en `NEXT_PUBLIC_*`.
 
+### Decisiones de implementación — Corte 7A
+
+Las siguientes decisiones de diseño se tomaron durante la implementación de Corte 7A y difieren o complementan la propuesta original de esta sección.
+
+#### `StaffAuthError` con `statusCode`
+
+La autenticación de staff usa una clase de error especializada definida en `src/lib/staff-auth.ts`:
+
+```ts
+export class StaffAuthError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: 401 | 403
+  ) {
+    super(message);
+    this.name = 'StaffAuthError';
+  }
+}
+```
+
+El `statusCode` permite a las API routes distinguir entre "no autenticado" (401 — no hay token o el token es inválido) y "no autorizado" (403 — el token es válido pero el rol no tiene permiso o `is_active = false`). La función `ensureStaffRole(request, roles)` lanza `StaffAuthError` y las API routes hacen catch para retornar la respuesta HTTP correcta.
+
+#### Estructura de la tabla `staff_roles`
+
+La implementación usa exactamente la estructura propuesta en §3.3, con un ajuste: el enum `app_role` se creó con los valores `ADMIN`, `COCINA`, y `CAJA` (en lugar de solo `ADMIN` y `COCINA` como se mencionaba originalmente):
+
+```sql
+CREATE TYPE public.app_role AS ENUM ('ADMIN', 'COCINA', 'CAJA');
+
+CREATE TABLE public.staff_roles (
+  user_id   uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  role      app_role NOT NULL,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
+El rol `CAJA` se agregó para distinguir a los cajeros de los cocineros, dado que el cajero necesita acceso a `/api/payments` (registro de pagos) y los cocineros no.
+
+#### RPC `process_staff_payment`
+
+En lugar de que la API route maneje directamente la escritura en `payments`, se implementó una RPC en PostgreSQL (`process_staff_payment`) que encapsula:
+1. Verificar que el pedido existe y está en estado `AWAITING_PAYMENT`
+2. Calcular el total del lado del servidor (suma de `order_items`)
+3. Validar que el monto recibido coincide con el total calculado (tolerancia de ±0.01)
+4. Insertar en `payments` y actualizar el estado del pedido a `PAID` en una transacción atómica
+
+Esto elimina race conditions y asegura que el monto nunca puede ser manipulado desde el cliente.
+
+#### Hook `useStaffSession`
+
+El hook `src/hooks/useStaffSession.ts` expone:
+
+```ts
+interface StaffSession {
+  session: Session | null;
+  role: string | null;
+  isLoading: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+}
+```
+
+El hook llama a `GET /api/staff/me` después de iniciar sesión para obtener el rol desde la tabla `staff_roles` (no desde el JWT). Esto asegura que si un rol cambia en la base de datos, el frontend refleja el cambio en la próxima carga de sesión, sin depender de los claims del JWT.
+
+#### Middleware de staff
+
+El middleware en `src/middleware.ts` redirige a `/staff/login` cualquier solicitud a rutas bajo `/caja`, `/cocina`, y `/staff` que no tenga una sesión de Supabase Auth activa. La verificación usa `@supabase/ssr` para leer la sesión desde las cookies sin un round-trip a la base de datos en cada solicitud.
+
 ### 3.4 Repartidores (APP_MODE=driver)
 
 1. Crear cuentas de repartidor en Supabase Auth.
