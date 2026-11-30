@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TopBar } from "@/components/ui/TopBar";
-import { useKitchenRole } from "@/hooks/useKitchenRole";
+import { useStaffSession } from "@/hooks/useStaffSession";
 import { useAwaitingPaymentCount } from "@/hooks/useAwaitingPaymentCount";
 import { formatElapsed, formatItemStatus } from "@/lib/kitchen/format";
 import { kitchenFetch } from "@/lib/kitchen/fetch";
@@ -84,23 +84,23 @@ const ITEM_ACTIONS: Record<
 
 export default function FreidoraPage() {
   const router = useRouter();
-  const { role, userId, accessToken, hasSession, isReady, clearSession } =
-    useKitchenRole("FREIDORA");
+  const { role, accessToken, isLoading, isAuthenticated, signOut } =
+    useStaffSession();
   const [actionError, setActionError] = useState<string | null>(null);
   const { awaitingPaymentCount } = useAwaitingPaymentCount({
-    role,
-    accessToken,
-    enabled: isReady && hasSession,
+    role: (role ?? "FREIDORA") as KitchenRole,
+    accessToken: accessToken ?? "",
+    enabled: !isLoading && isAuthenticated,
   });
   const [actionItemId, setActionItemId] = useState<string | number | null>(
     null,
   );
 
   useEffect(() => {
-    if (isReady && !hasSession) {
-      router.replace("/cocina");
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/staff/login");
     }
-  }, [hasSession, isReady, router]);
+  }, [isAuthenticated, isLoading, router]);
 
   const loader = async ({
     role: currentRole,
@@ -133,9 +133,9 @@ export default function FreidoraPage() {
     lastChangedAt,
     realtimeStatus,
   } = useRealtimeKitchen<Order[]>({
-    role,
-    accessToken,
-    enabled: true,
+    role: (role ?? "FREIDORA") as KitchenRole,
+    accessToken: accessToken ?? "",
+    enabled: !isLoading && isAuthenticated,
     fetcher: loader,
     signature: getOrdersSignature,
     station: STATION,
@@ -164,7 +164,7 @@ export default function FreidoraPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: nextStatus }),
         },
-        { accessToken },
+        { accessToken: accessToken! },
       );
       const payload = await response.json();
       if (!response.ok) {
@@ -180,12 +180,16 @@ export default function FreidoraPage() {
     }
   };
 
-  const handleChangeRole = () => {
-    clearSession();
-    router.push("/cocina");
+  const handleChangeRole = async () => {
+    await signOut();
+    router.push("/staff/login");
   };
 
-  if (isReady && !hasSession) {
+  if (isLoading) {
+    return <main className="flex min-h-screen items-center justify-center"><p className="text-muted">Cargando...</p></main>;
+  }
+
+  if (!isAuthenticated) {
     return null;
   }
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
@@ -137,9 +138,14 @@ const resolveRequestError = (data: unknown, err: unknown) =>
       : String(err);
 
 export default function CajaPage() {
-  // Caja siempre usa rol ADMIN — useCajaSession nunca lee cachu_role de
-  // localStorage, por lo que no interfiere con las sesiones de cocina.
-  const { role, userId, accessToken } = useCajaSession();
+  const router = useRouter();
+  const { accessToken, isLoading: sessionLoading, isAuthenticated } = useCajaSession();
+
+  useEffect(() => {
+    if (!sessionLoading && !isAuthenticated) {
+      router.replace('/staff/login');
+    }
+  }, [sessionLoading, isAuthenticated, router]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -198,7 +204,7 @@ export default function CajaPage() {
       const response = await kitchenFetch(
         "/api/orders?payment_status=AWAITING_PAYMENT",
         undefined,
-        { accessToken },
+        { accessToken: accessToken! },
       );
       const payload = await response.json();
       if (!response.ok) {
@@ -235,7 +241,7 @@ export default function CajaPage() {
       }
       const query = params.toString();
       const path = query ? `/api/orders/today?${query}` : "/api/orders/today";
-      const response = await kitchenFetch(path, undefined, { accessToken });
+      const response = await kitchenFetch(path, undefined, { accessToken: accessToken! });
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(
@@ -332,7 +338,7 @@ export default function CajaPage() {
       const ticketRes = await kitchenFetch(
         `/api/orders/${orderId}/ticket`,
         undefined,
-        { accessToken },
+        { accessToken: accessToken! },
       );
       const ticketPayload = await ticketRes.json();
       if (!ticketRes.ok) {
@@ -355,7 +361,7 @@ export default function CajaPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ type: "customer" }),
         },
-        { accessToken },
+        { accessToken: accessToken! },
       );
     },
     [accessToken],
@@ -438,14 +444,14 @@ export default function CajaPage() {
 
   // ── Polling: fallback de 15 s si Realtime falla ──────────────────────────
   useEffect(() => {
-    if (!userId) return;
+    if (!isAuthenticated) return;
 
     const pollId = window.setInterval(async () => {
       try {
         const res = await kitchenFetch(
           "/api/orders?payment_status=AWAITING_PAYMENT",
           undefined,
-          { accessToken },
+          { accessToken: accessToken! },
         );
         if (!res.ok) return;
         const data = await res.json();
@@ -465,7 +471,7 @@ export default function CajaPage() {
     }, 15000);
 
     return () => window.clearInterval(pollId);
-  }, [accessToken, notifyNewOrder]);
+  }, [isAuthenticated, accessToken, notifyNewOrder]);
 
   const sortedOrders = useMemo(() => {
     return [...orders].sort(
@@ -496,7 +502,7 @@ export default function CajaPage() {
             method,
           }),
         },
-        { accessToken },
+        { accessToken: accessToken! },
       );
       const payload = await response.json();
       if (!response.ok) {
