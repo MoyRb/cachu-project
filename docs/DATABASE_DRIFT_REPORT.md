@@ -182,3 +182,14 @@ If production still uses `PENDIENTE/APROBADO/CANCELADO`:
 ### Additional Drift Note
 
 The `orders` table has no `payment_status` or `paid_at` columns in any local migration. Migration `20261130100000_add_staff_roles.sql` adds them with `IF NOT EXISTS` guards. These columns are confirmed to exist in production based on their usage in `finalize_customer_purchase` (which SELECTs `o.payment_status` and `o.paid_at`) and the TypeScript type definitions.
+
+---
+
+## Corte 7A — Task 13 RLS Assumptions and Caveats (2026-11-30)
+
+The following assumptions apply to `supabase/migrations/20261130120000_rls_policies.sql`:
+
+- If `payment_status` enum in production uses `PENDIENTE/APROBADO` instead of `AWAITING_PAYMENT/PAID`, the `orders_customer_read_own` policy is unaffected (it doesn't filter by payment_status).
+- If RLS is already enabled on some tables in production, running `ENABLE ROW LEVEL SECURITY` again is idempotent.
+- The `create_order_with_items` and `finalize_customer_purchase` RPCs are `SECURITY DEFINER` and bypass RLS — they remain safe.
+
