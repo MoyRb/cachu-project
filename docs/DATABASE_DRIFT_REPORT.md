@@ -17,10 +17,14 @@ FROM pg_type t JOIN pg_enum e ON t.oid = e.enumtypid
 ORDER BY t.typname, e.enumsortorder;
 
 -- 3. RLS status per table
-SELECT schemaname, tablename, rowsecurity, forcerowsecurity
-FROM pg_tables
-WHERE schemaname = 'public'
-ORDER BY tablename;
+SELECT n.nspname AS schemaname, c.relname AS tablename,
+       c.relrowsecurity AS rowsecurity,
+       c.relforcerowsecurity AS forcerowsecurity
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public'
+  AND c.relkind = 'r'
+ORDER BY c.relname;
 
 -- 4. Existing RLS policies
 SELECT schemaname, tablename, policyname, permissive, roles, cmd, qual
