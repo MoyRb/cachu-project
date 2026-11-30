@@ -12,22 +12,18 @@ import {
 import type { KitchenRole } from "@/lib/kitchen/auth";
 
 export function useKitchenRole(defaultRole: KitchenRole) {
-  const [role, setRole] = useState<KitchenRole>(defaultRole);
-  const [userId, setUserId] = useState(1);
-  const [hasSession, setHasSession] = useState(false);
-  const [isReady, setIsReady] = useState(false);
-
-  useEffect(() => {
+  const [role, setRole] = useState<KitchenRole>(() => {
     const session = getStoredKitchenSession();
-    if (session) {
-      setRole(session.role);
-      setUserId(session.userId);
-      setHasSession(true);
-    } else {
-      setHasSession(false);
-    }
-    setIsReady(true);
-  }, [defaultRole]);
+    return session?.role ?? defaultRole;
+  });
+  const [userId, setUserId] = useState<number>(() => {
+    const session = getStoredKitchenSession();
+    return session?.userId ?? 1;
+  });
+  const [hasSession, setHasSession] = useState<boolean>(() => {
+    return getStoredKitchenSession() !== null;
+  });
+  const [isReady, setIsReady] = useState(true);  // always ready after lazy init
 
   useEffect(() => {
     if (!hasSession) {
