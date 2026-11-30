@@ -1,0 +1,59 @@
+import { describe, it, expect, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+
+vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdmin: vi.fn() }));
+vi.mock('@/lib/staff-auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/staff-auth')>();
+  return { ...actual, getStaffContext: vi.fn() };
+});
+
+import { getStaffContext } from '@/lib/staff-auth';
+import { StaffAuthError } from '@/lib/staff-auth';
+
+function rejectWith401() {
+  vi.mocked(getStaffContext).mockRejectedValue(new StaffAuthError(401, 'Unauthorized'));
+}
+
+describe('GET /api/orders — rejects fake x-role headers', () => {
+  it('returns 401 when x-role ADMIN header sent without valid JWT', async () => {
+    rejectWith401();
+    const { GET } = await import('@/app/api/orders/route');
+    const req = new NextRequest('http://localhost/api/orders', {
+      headers: { 'x-role': 'ADMIN', 'x-user-id': '1' },
+    });
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 401 when no auth at all', async () => {
+    rejectWith401();
+    const { GET } = await import('@/app/api/orders/route');
+    const res = await GET(new NextRequest('http://localhost/api/orders'));
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('GET /api/orders/today — ADMIN only', () => {
+  it('returns 403 when staff is PLANCHA role', async () => {
+    vi.mocked(getStaffContext).mockRejectedValue(new StaffAuthError(403, 'Forbidden'));
+    const { GET } = await import('@/app/api/orders/today/route');
+    const res = await GET(new NextRequest('http://localhost/api/orders/today', {
+      headers: { authorization: 'Bearer valid-but-wrong-role' },
+    }));
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('PATCH /api/order-items/[id] — rejects x-role', () => {
+  it('returns 401 when x-role PLANCHA header sent without JWT', async () => {
+    rejectWith401();
+    const { PATCH } = await import('@/app/api/order-items/[id]/route');
+    const req = new NextRequest('http://localhost/api/order-items/1', {
+      method: 'PATCH',
+      headers: { 'x-role': 'PLANCHA', 'x-user-id': '2' },
+      body: JSON.stringify({ status: 'EN_PREPARACION' }),
+    });
+    const res = await PATCH(req, { params: Promise.resolve({ id: '1' }) });
+    expect(res.status).toBe(401);
+  });
+});

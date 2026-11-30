@@ -84,12 +84,12 @@ const ITEM_ACTIONS: Record<
 
 export default function FreidoraPage() {
   const router = useRouter();
-  const { role, userId, hasSession, isReady, clearSession } =
+  const { role, userId, accessToken, hasSession, isReady, clearSession } =
     useKitchenRole("FREIDORA");
   const [actionError, setActionError] = useState<string | null>(null);
   const { awaitingPaymentCount } = useAwaitingPaymentCount({
     role,
-    userId,
+    accessToken,
     enabled: isReady && hasSession,
   });
   const [actionItemId, setActionItemId] = useState<string | number | null>(
@@ -104,20 +104,17 @@ export default function FreidoraPage() {
 
   const loader = async ({
     role: currentRole,
-    userId: currentUserId,
+    accessToken: currentAccessToken,
     signal,
   }: {
     role: KitchenRole;
-    userId: number;
+    accessToken: string;
     signal: AbortSignal;
   }) => {
     const response = await kitchenFetch(
       "/api/orders",
       { signal },
-      {
-        role: currentRole,
-        userId: currentUserId,
-      },
+      { accessToken: currentAccessToken },
     );
     const payload = await response.json();
     if (!response.ok) {
@@ -137,7 +134,7 @@ export default function FreidoraPage() {
     realtimeStatus,
   } = useRealtimeKitchen<Order[]>({
     role,
-    userId,
+    accessToken,
     enabled: true,
     fetcher: loader,
     signature: getOrdersSignature,
@@ -167,10 +164,7 @@ export default function FreidoraPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: nextStatus }),
         },
-        {
-          role,
-          userId,
-        },
+        { accessToken },
       );
       const payload = await response.json();
       if (!response.ok) {

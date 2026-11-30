@@ -25,7 +25,7 @@ export default function PrintOrderPage() {
   const params = useParams();
   const idParam = Array.isArray(params.id) ? params.id[0] : params.id;
   const orderId = Number(idParam);
-  const { role, userId } = useKitchenRole("EMPAQUETADO");
+  const { role, accessToken } = useKitchenRole("EMPAQUETADO");
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,10 +45,7 @@ export default function PrintOrderPage() {
         const response = await kitchenFetch(
           `/api/orders/${orderId}`,
           undefined,
-          {
-            role,
-            userId,
-          },
+          { accessToken },
         );
         const payload = await response.json();
         if (!response.ok) {
@@ -78,7 +75,7 @@ export default function PrintOrderPage() {
     return () => {
       isMounted = false;
     };
-  }, [orderId, role, userId]);
+  }, [orderId, role, accessToken]);
 
   const subtotal = useMemo(() => {
     if (!order?.items) {

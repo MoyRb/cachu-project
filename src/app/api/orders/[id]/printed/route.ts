@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureRole, getAuthContext } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getStaffContext, StaffAuthError } from '@/lib/staff-auth';
+import { validateKioskRequest } from '@/lib/kiosk-auth';
 
 const PRINT_TYPES = ['customer', 'packaging'] as const;
 
@@ -18,14 +19,6 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const roleHeader = request.headers.get('x-role')?.trim();
-    const userIdHeader = request.headers.get('x-user-id')?.trim();
-    const isKioskRequest = !roleHeader || !userIdHeader;
-    if (!isKioskRequest) {
-      const auth = getAuthContext(request);
-      ensureRole(auth.role, ['ADMIN', 'EMPAQUETADO']);
-    }
-
     const { id } = await params;
     const orderId = Number(id);
     if (!Number.isInteger(orderId)) {
@@ -36,12 +29,37 @@ export async function PATCH(
     if (!type || !PRINT_TYPES.includes(type)) {
       return jsonError('Invalid print type');
     }
-    if (isKioskRequest && type !== 'customer') {
-      return jsonError('Forbidden', 403);
+
+    const supabase = getSupabaseAdmin();
+
+    if (type === 'customer') {
+      // Try kiosk token first
+      const isKiosk = validateKioskRequest(request);
+      if (isKiosk) {
+        // Kiosk can only print its own orders (customer_id IS NULL)
+        const { data: orderCheck, error: orderCheckError } = await supabase
+          .from('orders')
+          .select('id, customer_id')
+          .eq('id', orderId)
+          .single();
+        if (orderCheckError || !orderCheck) {
+          return jsonError('Not found', 404);
+        }
+        if (orderCheck.customer_id !== null) {
+          return jsonError('Forbidden', 403);
+        }
+        // Kiosk authorized — fall through to update logic below
+      } else {
+        // No valid kiosk token — require staff JWT
+        await getStaffContext(request);
+        // If getStaffContext throws, it propagates to catch block
+      }
+    } else {
+      // type === 'packaging': staff JWT only
+      await getStaffContext(request);
     }
 
     const column = getColumnByType(type);
-    const supabase = getSupabaseAdmin();
 
     const { data: row, error } = await supabase
       .from('orders')
@@ -79,6 +97,9 @@ export async function PATCH(
 
     return NextResponse.json(updated);
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : 'Unauthorized';
     const status =
       message === 'Forbidden'

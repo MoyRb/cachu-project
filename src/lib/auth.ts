@@ -9,6 +9,7 @@ export interface AuthContext {
 
 const allowedRoles: Role[] = ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO'];
 
+/** @deprecated Use getStaffContext from src/lib/staff-auth.ts instead */
 export function getAuthContext(request: NextRequest): AuthContext {
   const rawRoleHeader = request.headers.get('x-role');
   const rawUserIdHeader = request.headers.get('x-user-id');

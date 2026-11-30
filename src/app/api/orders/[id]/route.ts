@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureRole, getAuthContext, Role } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getStaffContext, ensureStaffRole, StaffAuthError, StaffRole } from '@/lib/staff-auth';
 
 const ORDER_STATUSES = [
   'RECIBIDO',
@@ -21,7 +21,7 @@ function jsonError(message: string, status = 400) {
 async function fetchOrder(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   orderId: number,
-  role: Role
+  role: StaffRole
 ) {
   const { data: order, error } = await supabase
     .from('orders')
@@ -53,8 +53,8 @@ export async function GET(
 ) {
   try {
     const supabase = getSupabaseAdmin();
-    const auth = getAuthContext(request);
-    ensureRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO']);
+    const auth = await getStaffContext(request);
+    ensureStaffRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO']);
 
     const { id } = await params;
     const orderId = Number(id);
@@ -76,13 +76,11 @@ export async function GET(
 
     return NextResponse.json({ order });
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : 'Unauthorized';
-    const status =
-      message === 'Forbidden'
-        ? 403
-        : message.startsWith('Server misconfigured')
-          ? 500
-          : 401;
+    const status = message.startsWith('Server misconfigured') ? 500 : 401;
     return jsonError(message, status);
   }
 }
@@ -93,8 +91,8 @@ export async function PATCH(
 ) {
   try {
     const supabase = getSupabaseAdmin();
-    const auth = getAuthContext(request);
-    ensureRole(auth.role, ['ADMIN', 'EMPAQUETADO']);
+    const auth = await getStaffContext(request);
+    ensureStaffRole(auth.role, ['ADMIN', 'EMPAQUETADO']);
 
     const { id } = await params;
     const orderId = Number(id);
@@ -131,13 +129,11 @@ export async function PATCH(
     const updated = await fetchOrder(supabase, orderId, auth.role);
     return NextResponse.json({ order: updated });
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : 'Unauthorized';
-    const status =
-      message === 'Forbidden'
-        ? 403
-        : message.startsWith('Server misconfigured')
-          ? 500
-          : 401;
+    const status = message.startsWith('Server misconfigured') ? 500 : 401;
     return jsonError(message, status);
   }
 }

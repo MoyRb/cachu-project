@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureRole, Role } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getStaffContext, ensureStaffRole, StaffAuthError, StaffRole } from '@/lib/staff-auth';
 
 const ITEM_STATUSES = ['EN_COLA', 'PENDIENTE', 'EN_PREPARACION', 'LISTO'] as const;
 const ORDER_READY_STATUSES = ['RECIBIDO', 'EN_PROCESO'] as const;
-const KITCHEN_ROLES: Role[] = ['ADMIN', 'PLANCHA', 'FREIDORA'];
+const KITCHEN_ROLES: StaffRole[] = ['ADMIN', 'PLANCHA', 'FREIDORA'];
 
 function jsonError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -15,23 +15,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const roleHeader = request.headers.get('x-role') ?? '';
-    const userIdHeader = request.headers.get('x-user-id') ?? '';
-    const role = roleHeader.trim().toUpperCase();
-    const userId = userIdHeader.trim();
-
-    if (!role || !userId) {
-      return jsonError('Missing authentication headers', 401);
-    }
-    if (!KITCHEN_ROLES.includes(role as Role)) {
-      return jsonError('Invalid role', 401);
-    }
-    ensureRole(role as Role, KITCHEN_ROLES);
-
-    const parsedUserId = Number(userId);
-    if (!Number.isFinite(parsedUserId) || parsedUserId <= 0) {
-      return jsonError('Invalid user id', 400);
-    }
+    const auth = await getStaffContext(request);
+    ensureStaffRole(auth.role, KITCHEN_ROLES);
 
     const { id } = await params;
     const itemId = Number(id);
@@ -74,8 +59,8 @@ export async function PATCH(
         paramsId: id,
         itemId,
         desired,
-        roleHeader,
-        userIdHeader,
+        role: auth.role,
+        userId: auth.userId,
       });
     }
     if (!ITEM_STATUSES.includes(desired as (typeof ITEM_STATUSES)[number])) {
@@ -95,8 +80,8 @@ export async function PATCH(
     }
 
     if (
-      (role === 'PLANCHA' && item.station !== 'PLANCHA') ||
-      (role === 'FREIDORA' && item.station !== 'FREIDORA')
+      (auth.role === 'PLANCHA' && item.station !== 'PLANCHA') ||
+      (auth.role === 'FREIDORA' && item.station !== 'FREIDORA')
     ) {
       return jsonError('Forbidden', 403);
     }
@@ -148,6 +133,12 @@ export async function PATCH(
 
     return NextResponse.json({ item: updated });
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      if (process.env.NODE_ENV !== 'production') {
+        console.error('[order-items] auth error:', error.message);
+      }
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : 'Unauthorized';
     if (process.env.NODE_ENV !== 'production') {
       console.error('[order-items] error:', message);
@@ -156,17 +147,8 @@ export async function PATCH(
     if (message === 'Forbidden') {
       return jsonError(message, 403);
     }
-    if (message === 'Invalid user id') {
-      return jsonError(message, 400);
-    }
     if (message.startsWith('Server misconfigured')) {
       return jsonError(message, 500);
-    }
-    if (message === 'Missing kitchen auth headers') {
-      return jsonError(message, 401);
-    }
-    if (message === 'Invalid role') {
-      return jsonError(message, 401);
     }
 
     return jsonError(message, 401);

@@ -113,12 +113,12 @@ const getOrderActions = (order: Order): OrderAction[] => {
 
 export default function EmpaquetadoPage() {
   const router = useRouter();
-  const { role, userId, hasSession, isReady, clearSession } =
+  const { role, userId, accessToken, hasSession, isReady, clearSession } =
     useKitchenRole("EMPAQUETADO");
   const [actionError, setActionError] = useState<string | null>(null);
   const { awaitingPaymentCount } = useAwaitingPaymentCount({
     role,
-    userId,
+    accessToken,
     enabled: isReady && hasSession,
   });
   const [actionOrderId, setActionOrderId] = useState<number | null>(null);
@@ -132,20 +132,17 @@ export default function EmpaquetadoPage() {
 
   const loader = async ({
     role: currentRole,
-    userId: currentUserId,
+    accessToken: currentAccessToken,
     signal,
   }: {
     role: KitchenRole;
-    userId: number;
+    accessToken: string;
     signal: AbortSignal;
   }) => {
     const response = await kitchenFetch(
       "/api/orders",
       { signal },
-      {
-        role: currentRole,
-        userId: currentUserId,
-      },
+      { accessToken: currentAccessToken },
     );
     const payload = await response.json();
     if (!response.ok) {
@@ -165,7 +162,7 @@ export default function EmpaquetadoPage() {
     realtimeStatus,
   } = useRealtimeKitchen<Order[]>({
     role,
-    userId,
+    accessToken,
     enabled: true,
     fetcher: loader,
     signature: getOrdersSignature,
@@ -184,10 +181,7 @@ export default function EmpaquetadoPage() {
     const response = await kitchenFetch(
       `/api/orders/${order.id}/ticket`,
       undefined,
-      {
-        role,
-        userId,
-      },
+      { accessToken },
     );
     const payload = await response.json();
     if (!response.ok) {
@@ -210,10 +204,7 @@ export default function EmpaquetadoPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "packaging" }),
       },
-      {
-        role,
-        userId,
-      },
+      { accessToken },
     );
 
     if (!response.ok) {
@@ -248,10 +239,7 @@ export default function EmpaquetadoPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status }),
         },
-        {
-          role,
-          userId,
-        },
+        { accessToken },
       );
       const payload = await response.json();
       if (!response.ok) {

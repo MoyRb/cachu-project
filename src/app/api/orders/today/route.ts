@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { ensureRole, getAuthContext } from "@/lib/auth";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getStaffContext, ensureStaffRole, StaffAuthError } from "@/lib/staff-auth";
 
 const TIME_ZONE = "America/Mexico_City";
 const PAID_STATUSES = new Set(["PAID", "APROBADO"]);
@@ -82,8 +82,8 @@ function resolveTotalCents(order: OrderRow) {
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = getAuthContext(request);
-    ensureRole(auth.role, ["ADMIN"]);
+    const auth = await getStaffContext(request);
+    ensureStaffRole(auth.role, ["ADMIN"]);
 
     const { searchParams } = new URL(request.url);
     const source = searchParams.get("source");
@@ -180,13 +180,11 @@ export async function GET(request: NextRequest) {
       })),
     });
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : "Unauthorized";
-    const status =
-      message === "Forbidden"
-        ? 403
-        : message.startsWith("Server misconfigured")
-          ? 500
-          : 401;
+    const status = message.startsWith("Server misconfigured") ? 500 : 401;
     return jsonError(message, status);
   }
 }

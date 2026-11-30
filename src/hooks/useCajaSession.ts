@@ -1,9 +1,10 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, useState } from "react";
 
 import { getStoredKitchenUserId } from "@/lib/kitchen/auth";
 import type { KitchenRole } from "@/lib/kitchen/types";
+import { supabaseBrowser } from "@/lib/supabase/client";
 
 // Caja siempre opera como ADMIN, independientemente del rol almacenado en
 // localStorage por las estaciones de cocina (PLANCHA, FREIDORA, EMPAQUETADO).
@@ -27,5 +28,19 @@ export function useCajaSession() {
     getUserIdServerSnapshot,
   );
 
-  return { role: CAJA_ROLE, userId };
+  const [accessToken, setAccessToken] = useState<string>("");
+
+  useEffect(() => {
+    supabaseBrowser.auth.getSession().then(({ data }) => {
+      setAccessToken(data.session?.access_token ?? "");
+    });
+    const { data: { subscription } } = supabaseBrowser.auth.onAuthStateChange(
+      (_event, session) => {
+        setAccessToken(session?.access_token ?? "");
+      }
+    );
+    return () => subscription.unsubscribe();
+  }, []);
+
+  return { role: CAJA_ROLE, userId, accessToken };
 }

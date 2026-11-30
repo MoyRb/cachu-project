@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureRole, getAuthContext, Role } from '@/lib/auth';
 import { buildTicketText } from '@/lib/printing/ticket';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getStaffContext, ensureStaffRole, StaffAuthError, StaffRole } from '@/lib/staff-auth';
 
 const ORDER_STATUSES = [
   'RECIBIDO',
@@ -64,7 +64,7 @@ function toJsonSafe(value: unknown): unknown {
 
 async function fetchOrders(
   supabase: ReturnType<typeof getSupabaseAdmin>,
-  role: Role,
+  role: StaffRole,
   station: string | null,
   filters: {
     status?: string | null;
@@ -146,8 +146,8 @@ async function fetchOrders(
 export async function GET(request: NextRequest) {
   try {
     const supabase = getSupabaseAdmin();
-    const auth = getAuthContext(request);
-    ensureRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO']);
+    const auth = await getStaffContext(request);
+    ensureStaffRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO']);
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
@@ -179,13 +179,11 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(toJsonSafe({ orders }));
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : 'Unauthorized';
-    const status =
-      message === 'Forbidden'
-        ? 403
-        : message.startsWith('Server misconfigured')
-          ? 500
-          : 401;
+    const status = message.startsWith('Server misconfigured') ? 500 : 401;
     return jsonError(message, status);
   }
 }
@@ -209,32 +207,44 @@ export async function POST(request: NextRequest) {
       return jsonError('Invalid order type');
     }
 
-    const roleHeader = request.headers.get('x-role')?.trim();
-    const userIdHeader = request.headers.get('x-user-id')?.trim();
     const authorizationHeader = request.headers.get('authorization') ?? '';
     const bearerToken = authorizationHeader.startsWith('Bearer ')
       ? authorizationHeader.slice(7).trim()
       : '';
 
     // Tres modos excluyentes:
-    // STAFF   → headers x-role + x-user-id presentes
-    // CUSTOMER → Bearer token válido de Supabase Auth (sin headers de staff)
-    // KIOSK   → sin ninguno de los anteriores
-    const isStaffRequest = Boolean(roleHeader && userIdHeader);
-    const isCustomerRequest = !isStaffRequest && Boolean(bearerToken);
-    const isKioskRequest = !isStaffRequest && !isCustomerRequest;
+    // STAFF    → Bearer JWT válido con registro en staff_roles
+    // CUSTOMER → Bearer token válido de Supabase Auth (sin registro en staff_roles)
+    // KIOSK    → sin Authorization header
+    // NOTE: x-role / x-user-id headers are IGNORED — legacy fake auth removed.
+    let isStaffRequest = false;
+    let isCustomerRequest = false;
+    const isKioskRequest = !bearerToken;
+
+    // STAFF: try Bearer JWT against staff_roles
+    let auth: { role: StaffRole } | null = null;
+    if (bearerToken) {
+      try {
+        auth = await getStaffContext(request);
+        isStaffRequest = true;
+      } catch (staffErr) {
+        if (staffErr instanceof StaffAuthError && staffErr.statusCode === 401) {
+          // Invalid/expired token — not staff, not customer
+          return jsonError('Unauthorized', 401);
+        }
+        // 403 means authenticated user but no staff record → treat as CUSTOMER
+        isCustomerRequest = true;
+      }
+    }
 
     if (process.env.NODE_ENV === 'development') {
       const mode = isStaffRequest ? 'STAFF' : isCustomerRequest ? 'CUSTOMER' : 'KIOSK';
       console.log('[orders] mode:', mode);
     }
 
-    // STAFF: misma lógica anterior
-    let auth: { role: Role } | null = null;
-    if (isStaffRequest) {
-      auth = getAuthContext(request);
+    if (isStaffRequest && auth) {
       if (type === 'DELIVERY') {
-        ensureRole(auth.role, ['ADMIN']);
+        ensureStaffRole(auth.role, ['ADMIN']);
       }
     }
 
@@ -508,15 +518,11 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : 'Unauthorized';
-    const status =
-      message === 'Forbidden'
-        ? 403
-        : message.startsWith('Server misconfigured')
-          ? 500
-          : message === 'Unauthorized' || message === 'Missing kitchen auth headers'
-          ? 401
-          : 500;
+    const status = message.startsWith('Server misconfigured') ? 500 : 500;
     return jsonError(message, status);
   }
 }

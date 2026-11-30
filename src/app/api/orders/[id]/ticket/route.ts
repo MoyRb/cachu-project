@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureRole, getAuthContext } from '@/lib/auth';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getStaffContext, ensureStaffRole, StaffAuthError } from '@/lib/staff-auth';
 
 function jsonError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -11,8 +11,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = getAuthContext(request);
-    ensureRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO']);
+    const auth = await getStaffContext(request);
+    ensureStaffRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO']);
 
     const { id } = await params;
     const orderId = Number(id);
@@ -33,13 +33,11 @@ export async function GET(
 
     return NextResponse.json({ ticket_text: data.ticket_text ?? '' });
   } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
     const message = error instanceof Error ? error.message : 'Unauthorized';
-    const status =
-      message === 'Forbidden'
-        ? 403
-        : message.startsWith('Server misconfigured')
-          ? 500
-          : 401;
+    const status = message.startsWith('Server misconfigured') ? 500 : 401;
     return jsonError(message, status);
   }
 }

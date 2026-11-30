@@ -10,6 +10,7 @@ import {
   persistKitchenUserId,
 } from "@/lib/kitchen/auth";
 import type { KitchenRole } from "@/lib/kitchen/auth";
+import { supabaseBrowser } from "@/lib/supabase/client";
 
 export function useKitchenRole(defaultRole: KitchenRole) {
   const [role, setRole] = useState<KitchenRole>(() => {
@@ -24,6 +25,19 @@ export function useKitchenRole(defaultRole: KitchenRole) {
     return getStoredKitchenSession() !== null;
   });
   const [isReady, setIsReady] = useState(true);  // always ready after lazy init
+  const [accessToken, setAccessToken] = useState<string>("");
+
+  useEffect(() => {
+    supabaseBrowser.auth.getSession().then(({ data }) => {
+      setAccessToken(data.session?.access_token ?? "");
+    });
+    const { data: { subscription } } = supabaseBrowser.auth.onAuthStateChange(
+      (_event, session) => {
+        setAccessToken(session?.access_token ?? "");
+      }
+    );
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     if (!hasSession) {
@@ -53,6 +67,7 @@ export function useKitchenRole(defaultRole: KitchenRole) {
     setRole,
     userId,
     setUserId,
+    accessToken,
     hasSession,
     isReady,
     clearSession,
