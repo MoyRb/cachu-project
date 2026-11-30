@@ -522,7 +522,7 @@ export async function POST(request: NextRequest) {
       return jsonError(error.message, error.statusCode);
     }
     const message = error instanceof Error ? error.message : 'Unauthorized';
-    const status = message.startsWith('Server misconfigured') ? 500 : 500;
+    const status = message.startsWith('Unauthorized') || message.startsWith('Missing') ? 401 : 500;
     return jsonError(message, status);
   }
 }
