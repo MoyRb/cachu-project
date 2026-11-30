@@ -7,7 +7,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 
 type OrdersFetcher<T> = (params: {
   role: KitchenRole;
-  userId: number;
+  accessToken: string;
   signal: AbortSignal;
 }) => Promise<T>;
 
@@ -15,7 +15,7 @@ type RealtimeStatus = "connecting" | "connected" | "fallback";
 
 type UseRealtimeKitchenOptions<T> = {
   role: KitchenRole;
-  userId: number;
+  accessToken: string;
   enabled?: boolean;
   fetcher: OrdersFetcher<T>;
   signature?: (data: T) => string;
@@ -24,7 +24,7 @@ type UseRealtimeKitchenOptions<T> = {
 
 export function useRealtimeKitchen<T>({
   role,
-  userId,
+  accessToken,
   enabled = true,
   fetcher,
   signature,
@@ -53,7 +53,7 @@ export function useRealtimeKitchen<T>({
     abortRef.current = controller;
 
     try {
-      const next = await fetcher({ role, userId, signal: controller.signal });
+      const next = await fetcher({ role, accessToken, signal: controller.signal });
       if (!mountedRef.current) {
         return;
       }
@@ -81,7 +81,7 @@ export function useRealtimeKitchen<T>({
       }
       isFetchingRef.current = false;
     }
-  }, [enabled, error, fetcher, role, signature, userId]);
+  }, [enabled, error, fetcher, role, signature, accessToken]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -102,7 +102,7 @@ export function useRealtimeKitchen<T>({
 
     setRealtimeStatus("connecting");
     const channel = supabaseBrowser.channel(
-      `kitchen-${station ?? "empaquetado"}-${role}-${userId}`,
+      `kitchen-${station ?? "empaquetado"}-${role}`,
     );
     let fallbackTimer: number | null = null;
 
@@ -183,7 +183,7 @@ export function useRealtimeKitchen<T>({
       }
       supabaseBrowser.removeChannel(channel);
     };
-  }, [enabled, role, runFetch, station, userId]);
+  }, [enabled, role, runFetch, station, accessToken]);
 
   return {
     data,

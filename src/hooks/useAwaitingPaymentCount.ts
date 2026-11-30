@@ -8,7 +8,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 
 type UseAwaitingPaymentCountOptions = {
   role: KitchenRole;
-  userId: number;
+  accessToken: string;
   enabled?: boolean;
 };
 
@@ -21,7 +21,7 @@ const resolveRequestError = (data: unknown, err: unknown) =>
 
 export function useAwaitingPaymentCount({
   role,
-  userId,
+  accessToken,
   enabled = true,
 }: UseAwaitingPaymentCountOptions) {
   const [count, setCount] = useState(0);
@@ -37,7 +37,7 @@ export function useAwaitingPaymentCount({
       const response = await kitchenFetch(
         "/api/orders?payment_status=AWAITING_PAYMENT",
         undefined,
-        { role, userId },
+        { accessToken },
       );
       const payload = await response.json();
       if (!response.ok) {
@@ -61,7 +61,7 @@ export function useAwaitingPaymentCount({
       }
       setError(resolveRequestError(null, fetchError));
     }
-  }, [enabled, role, userId]);
+  }, [enabled, role, accessToken]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -77,7 +77,7 @@ export function useAwaitingPaymentCount({
       return;
     }
 
-    const channel = supabaseBrowser.channel(`awaiting-payment-${role}-${userId}`);
+    const channel = supabaseBrowser.channel(`awaiting-payment-${role}`);
     const refetch = () => {
       void fetchCount();
     };
@@ -98,7 +98,7 @@ export function useAwaitingPaymentCount({
     return () => {
       supabaseBrowser.removeChannel(channel);
     };
-  }, [enabled, fetchCount, role, userId]);
+  }, [enabled, fetchCount, role, accessToken]);
 
   return {
     awaitingPaymentCount: count,
