@@ -117,3 +117,68 @@ The following drifts were identified during Corte 6A. Queries above should be us
 ---
 
 _This file is a living document. Fill in the "Current Production State" sections below after running the SQL queries above._
+
+---
+
+## Corte 7A — Task 4 SQL Validation (2026-11-30)
+
+### Supabase CLI Status
+
+`npx supabase db lint` was not run — Supabase CLI is not available in this environment.
+Validation was performed by manual review of the two migration files against the existing schema.
+
+### Files Validated
+
+- `supabase/migrations/20261130100000_add_staff_roles.sql`
+- `supabase/migrations/20261130110000_process_staff_payment.sql`
+
+### Manual Review Findings
+
+**20261130100000_add_staff_roles.sql**
+- `ALTER TYPE public.app_role ADD VALUE IF NOT EXISTS 'CAJA'` — safe, non-transactional in PG 12+.
+- `CREATE TABLE IF NOT EXISTS public.staff_roles` — references `auth.users(id)`, valid FK target in Supabase.
+- `CREATE INDEX IF NOT EXISTS idx_staff_roles_role` — syntactically correct.
+- `ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'PENDIENTE'` — drift guard: column already exists in production but absent from local migrations; `IF NOT EXISTS` makes it idempotent.
+- `ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS paid_at timestamptz NULL` — same drift guard.
+- `ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS paid_by uuid NULL REFERENCES auth.users(id) ON DELETE SET NULL` — new column per brief.
+- `ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS method text NULL` — new column; required by `process_staff_payment` INSERT.
+- `ALTER TABLE public.staff_roles ENABLE ROW LEVEL SECURITY` — correct syntax.
+- `CREATE POLICY staff_roles_service_only ON public.staff_roles USING (false) WITH CHECK (false)` — deny-all policy; service_role bypasses RLS as intended.
+- **Result: No syntax errors detected.**
+
+**20261130110000_process_staff_payment.sql**
+- `CREATE OR REPLACE FUNCTION public.process_staff_payment(bigint, int, text, uuid) RETURNS jsonb` — valid signature.
+- `LANGUAGE plpgsql SECURITY DEFINER SET search_path = public` — correct.
+- `p_method IS NULL OR trim(p_method) = ''` — null + empty string guard per correction #1.
+- `SELECT total_cents, payment_status::text ... FOR UPDATE` — row-level lock; `payment_status::text` cast handles both enum and text column types.
+- `NOT IN ('AWAITING_PAYMENT', 'PENDIENTE')` — handles both production and local enum values per correction #2.
+- `CASE WHEN ... IN ('PAID', 'APROBADO') THEN 'already_paid' WHEN ... IN ('CANCELLED', 'CANCELADO') THEN 'order_cancelled'` — per correction #2.
+- `INSERT INTO public.payments (..., method) VALUES (...)` — requires `method` column added in migration 1.
+- `payments.status = 'PENDIENTE'` — local migration enum value; production value may differ (see enum drift note below).
+- `UPDATE public.orders SET payment_status = 'PAID'` — matches production enum; will fail locally if applied against local enum (`APROBADO` is the local equivalent).
+- `BEGIN ... SELECT public.finalize_customer_purchase(...) ... EXCEPTION WHEN OTHERS THEN v_finalize_warning := SQLERRM` — surfaces finalize errors as `finalize_warning` per correction #3.
+- `RETURN jsonb_build_object('ok', true, ..., 'finalize_warning', v_finalize_warning)` — warning always present in response (null if no error) per correction #3.
+- `REVOKE EXECUTE ON FUNCTION public.process_staff_payment(bigint, int, text, uuid) FROM PUBLIC/anon/authenticated` — explicit argument types used to avoid ambiguity; per correction #4.
+- Commented-out REVOKEs for `create_order_with_items` and `finalize_customer_purchase` included per correction #4.
+- **Result: No syntax errors detected.**
+
+### Enum Drift Concerns
+
+| Enum         | Local migration value | Production value (inferred from TS code) |
+|---|---|---|
+| payment_status (pending) | `PENDIENTE` | `AWAITING_PAYMENT` |
+| payment_status (paid)    | `APROBADO`  | `PAID`             |
+| payment_status (cancelled)| `CANCELADO` | `CANCELLED`        |
+
+**Action required before production push:** Run query #14 from this report against production to confirm enum values. If production uses `AWAITING_PAYMENT/PAID/CANCELLED`:
+- The `UPDATE public.orders SET payment_status = 'PAID'` line is correct as-is.
+- Change `payments.status = 'PENDIENTE'` to `'AWAITING_PAYMENT'` in the INSERT.
+- The `NOT IN ('AWAITING_PAYMENT', 'PENDIENTE')` guard is already dual-safe and needs no change.
+
+If production still uses `PENDIENTE/APROBADO/CANCELADO`:
+- Change `payment_status = 'PAID'` to `payment_status = 'APROBADO'` in the UPDATE.
+- The `payments.status = 'PENDIENTE'` INSERT value is already correct.
+
+### Additional Drift Note
+
+The `orders` table has no `payment_status` or `paid_at` columns in any local migration. Migration `20261130100000_add_staff_roles.sql` adds them with `IF NOT EXISTS` guards. These columns are confirmed to exist in production based on their usage in `finalize_customer_purchase` (which SELECTs `o.payment_status` and `o.paid_at`) and the TypeScript type definitions.
