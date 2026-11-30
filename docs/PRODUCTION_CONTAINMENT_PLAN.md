@@ -72,6 +72,10 @@ Ejecutar el contenido de cada archivo en el SQL Editor de Supabase, en orden. Ve
 2. Contenido de `supabase/migrations/20261130110000_process_staff_payment.sql`
 3. Contenido de `supabase/migrations/20261130120000_rls_policies.sql`
 
+- **BEFORE** applying migration 20261130110000: Run DATABASE_DRIFT_REPORT.md query #14
+  against production. If `payments.status` enum values are `AWAITING_PAYMENT/PAID/CANCELLED`,
+  edit the INSERT in that migration to use `'AWAITING_PAYMENT'` instead of `'PENDIENTE'`.
+
 ---
 
 ## 3. Plan de rollback

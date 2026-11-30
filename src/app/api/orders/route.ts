@@ -147,7 +147,7 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = getSupabaseAdmin();
     const auth = await getStaffContext(request);
-    ensureStaffRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO']);
+    ensureStaffRole(auth.role, ['ADMIN', 'PLANCHA', 'FREIDORA', 'EMPAQUETADO', 'CAJA']);
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');

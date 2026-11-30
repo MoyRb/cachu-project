@@ -73,6 +73,9 @@ BEGIN
   END IF;
 
   -- Insert payment record.
+  -- NOTE: Verify payments.status enum before applying. If production uses
+  -- 'AWAITING_PAYMENT/PAID/CANCELLED', change 'PENDIENTE' below to 'AWAITING_PAYMENT'.
+  -- Run DATABASE_DRIFT_REPORT.md query #14 to confirm.
   -- payments.status = 'PENDIENTE' matches local migration enum.
   -- Production value may be 'AWAITING_PAYMENT' — verify via DATABASE_DRIFT_REPORT.md query #14.
   INSERT INTO public.payments (order_id, provider, status, amount_cents, method)
@@ -114,9 +117,5 @@ REVOKE EXECUTE ON FUNCTION public.process_staff_payment(bigint, int, text, uuid)
 REVOKE EXECUTE ON FUNCTION public.process_staff_payment(bigint, int, text, uuid) FROM authenticated;
 
 -- Also restrict existing RPCs that are SECURITY DEFINER (must run after they exist in DB).
--- Uncomment and run only if these functions exist in production:
--- REVOKE EXECUTE ON FUNCTION public.create_order_with_items FROM anon;
--- REVOKE EXECUTE ON FUNCTION public.finalize_customer_purchase FROM anon;
--- REVOKE EXECUTE ON FUNCTION public.finalize_customer_purchase FROM authenticated;
--- NOTE: create_order_with_items needs to remain callable by authenticated (kiosk/customer flow uses it).
--- Verify before revoking by checking existing grants with query #6 from DATABASE_DRIFT_REPORT.md.
+REVOKE EXECUTE ON FUNCTION public.create_order_with_items FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.finalize_customer_purchase FROM PUBLIC, anon, authenticated;
