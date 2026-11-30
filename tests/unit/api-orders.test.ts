@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdmin: vi.fn() }));
@@ -9,6 +9,8 @@ vi.mock('@/lib/staff-auth', async (importOriginal) => {
 
 import { getStaffContext } from '@/lib/staff-auth';
 import { StaffAuthError } from '@/lib/staff-auth';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { makeMockSupabaseAdmin } from '../helpers/mock-supabase';
 
 function rejectWith401() {
   vi.mocked(getStaffContext).mockRejectedValue(new StaffAuthError(401, 'Unauthorized'));
@@ -55,5 +57,58 @@ describe('PATCH /api/order-items/[id] — rejects x-role', () => {
     });
     const res = await PATCH(req, { params: Promise.resolve({ id: '1' }) });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('PATCH /api/orders/[id]/printed — kiosk access', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('allows kiosk (no auth) to PATCH printed type=customer for any order_id', async () => {
+    // This is intentional behavior for anonymous kiosk orders
+    vi.stubEnv('KIOSK_DEVICE_TOKEN', 'test-kiosk-token');
+    const mockSupabase = makeMockSupabaseAdmin();
+    // Call 1: kiosk check — select id, customer_id
+    const kioskCheckChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({ data: { id: 1, customer_id: null }, error: null }),
+    };
+    // Call 2: select row for already-printed check
+    const rowCheckChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({ data: { id: 1, printed_customer_at: null, printed_packaging_at: null }, error: null }),
+    };
+    // Call 3: update — .update().eq().is() awaited directly
+    const updateChain = {
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockResolvedValue({ error: null }),
+    };
+    // Call 4: select final updated row
+    const finalChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({ data: { printed_customer_at: new Date().toISOString(), printed_packaging_at: null }, error: null }),
+    };
+    (mockSupabase.from as ReturnType<typeof vi.fn>)
+      .mockReturnValueOnce(kioskCheckChain)
+      .mockReturnValueOnce(rowCheckChain)
+      .mockReturnValueOnce(updateChain)
+      .mockReturnValueOnce(finalChain);
+    vi.mocked(getSupabaseAdmin).mockReturnValue(mockSupabase as never);
+    const { PATCH } = await import('@/app/api/orders/[id]/printed/route');
+    const req = new NextRequest('http://localhost/api/orders/1/printed', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-kiosk-token': 'test-kiosk-token',
+      },
+      body: JSON.stringify({ type: 'customer' }),
+    });
+    const res = await PATCH(req, { params: Promise.resolve({ id: '1' }) });
+    expect(res.status).not.toBe(401);
   });
 });

@@ -85,4 +85,32 @@ describe('POST /api/payments — amount validation (mocked RPC)', () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
   });
+
+  it('returns 409 on concurrent payment for same order (already_paid from RPC)', async () => {
+    vi.mocked(getStaffContext).mockResolvedValue({ role: 'ADMIN', userId: 'u1', accessToken: 'tok' });
+    const mockSupabase = {
+      rpc: vi.fn()
+        .mockResolvedValueOnce({ data: { ok: true, payment_id: 1 }, error: null })
+        .mockResolvedValueOnce({ data: { ok: false, reason: 'already_paid' }, error: null }),
+    };
+    vi.mocked(getSupabaseAdmin).mockReturnValue(mockSupabase as never);
+    const { POST } = await import('@/app/api/payments/route');
+    const req1 = makePaymentRequest({ order_id: 1, amount_cents: 1000, method: 'cash' }, 'Bearer tok');
+    const req2 = makePaymentRequest({ order_id: 1, amount_cents: 1000, method: 'cash' }, 'Bearer tok');
+    const [res1, res2] = await Promise.all([POST(req1), POST(req2)]);
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([200, 409]);
+  });
+
+  it('amount mismatch is caught by RPC even if delivery_fee was injected by client', async () => {
+    // Client sends tampered amount_cents not matching order.total_cents
+    vi.mocked(getStaffContext).mockResolvedValue({ role: 'ADMIN', userId: 'u1', accessToken: 'tok' });
+    const mockSupabase = {
+      rpc: vi.fn().mockResolvedValue({ data: { ok: false, reason: 'amount_mismatch', expected: 2000 }, error: null }),
+    };
+    vi.mocked(getSupabaseAdmin).mockReturnValue(mockSupabase as never);
+    const { POST } = await import('@/app/api/payments/route');
+    const res = await POST(makePaymentRequest({ order_id: 1, amount_cents: 500 }, 'Bearer tok'));
+    expect(res.status).toBe(422);
+  });
 });
