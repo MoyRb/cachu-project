@@ -68,6 +68,11 @@ export async function PATCH(
       throw new Error(updateError.message);
     }
 
+    if (status === 'ENTREGADO') {
+      // Clean up driver location — delivery complete
+      await supabase.from('driver_locations').delete().eq('order_id', orderId);
+    }
+
     const { data: updated, error: refetchError } = await supabase
       .from('orders')
       .select('id, order_number, status, driver_id')
