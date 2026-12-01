@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+
 import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { TopBar } from "@/components/ui/TopBar";
@@ -62,6 +63,7 @@ export default function ClientePage() {
   const [error, setError] = useState<string | null>(null);
   const [historyOrders, setHistoryOrders] = useState<HistoryOrder[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+  const [activeDelivery, setActiveDelivery] = useState<{ id: number; order_number: number; status: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -103,6 +105,16 @@ export default function ClientePage() {
           const historyData = await historyResponse.json();
           if (active) {
             setHistoryOrders((historyData?.orders ?? []) as HistoryOrder[]);
+          }
+        }
+
+        const deliveryResponse = await fetch('/api/customer/current-delivery', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        if (deliveryResponse.ok) {
+          const deliveryData = await deliveryResponse.json();
+          if (active && deliveryData?.order?.status === 'EN_REPARTO') {
+            setActiveDelivery(deliveryData.order);
           }
         }
       } catch (err) {
@@ -191,6 +203,16 @@ export default function ClientePage() {
         >
           Hacer pedido
         </Link>
+
+        {activeDelivery && (
+          <Link
+            href={`/cliente/seguimiento/${activeDelivery.id}`}
+            className="flex items-center justify-between rounded-2xl border border-accent bg-accent/10 px-5 py-4 text-sm font-semibold text-accent hover:bg-accent/20"
+          >
+            <span>Seguir pedido #{String(activeDelivery.order_number).padStart(3, '0')} en tiempo real</span>
+            <span>→</span>
+          </Link>
+        )}
 
         {/* Historial de pedidos */}
         <Card className="space-y-4">

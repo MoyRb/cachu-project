@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
@@ -38,6 +38,13 @@ export default function DriverOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [updating, setUpdating] = useState<number | null>(null);
 
+  // GPS tracking state
+  const [watchIds, setWatchIds] = useState<Map<number, number>>(new Map());
+  const [gpsErrors, setGpsErrors] = useState<Map<number, string>>(new Map());
+  const [consentPending, setConsentPending] = useState<number | null>(null);
+  const lastPostRef = useRef<Map<number, number>>(new Map());
+  const tokenRef = useRef<string | null>(null);
+
   const fetchOrders = useCallback(async (token: string) => {
     const res = await fetch('/api/driver/orders', {
       headers: { Authorization: `Bearer ${token}` },
@@ -59,6 +66,7 @@ export default function DriverOrdersPage() {
         router.replace('/driver/login');
         return;
       }
+      tokenRef.current = session.access_token;
       try {
         await fetchOrders(session.access_token);
       } catch (err) {
@@ -68,6 +76,43 @@ export default function DriverOrdersPage() {
       }
     });
   }, [router, fetchOrders]);
+
+  const startTracking = (orderId: number) => {
+    if (!navigator.geolocation) {
+      setGpsErrors(m => new Map(m).set(orderId, 'GPS no disponible en este dispositivo'));
+      return;
+    }
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        const last = lastPostRef.current.get(orderId) ?? 0;
+        if (now - last < 8000) return; // throttle to 8s
+        lastPostRef.current.set(orderId, now);
+        if (!tokenRef.current) return;
+        void fetch('/api/driver/locations', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${tokenRef.current}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ order_id: orderId, lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        });
+      },
+      () => {
+        setGpsErrors(m => new Map(m).set(orderId, 'GPS no disponible'));
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+    setWatchIds(m => new Map(m).set(orderId, id));
+  };
+
+  const stopTracking = (orderId: number) => {
+    const id = watchIds.get(orderId);
+    if (id !== undefined) {
+      navigator.geolocation.clearWatch(id);
+      setWatchIds(m => { const n = new Map(m); n.delete(orderId); return n; });
+    }
+  };
 
   const updateStatus = async (orderId: number, status: string) => {
     const { data: { session } } = await supabaseBrowser.auth.getSession();
@@ -87,6 +132,11 @@ export default function DriverOrdersPage() {
         const { error: msg } = await res.json();
         throw new Error(msg ?? 'Error al actualizar');
       }
+      if (status === 'ENTREGADO') {
+        stopTracking(orderId);
+      } else if (status === 'EN_REPARTO') {
+        setConsentPending(orderId);
+      }
       await fetchOrders(session.access_token);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al actualizar');
@@ -96,9 +146,17 @@ export default function DriverOrdersPage() {
   };
 
   const handleLogout = async () => {
+    watchIds.forEach((id) => navigator.geolocation.clearWatch(id));
     await supabaseBrowser.auth.signOut();
     router.replace('/driver/login');
   };
+
+  // Unmount cleanup
+  useEffect(() => {
+    return () => {
+      watchIds.forEach((id) => navigator.geolocation.clearWatch(id));
+    };
+  }, [watchIds]);
 
   if (loading) {
     return (
@@ -128,6 +186,30 @@ export default function DriverOrdersPage() {
 
         {error && (
           <p className="rounded-lg bg-red-900/30 px-3 py-2 text-sm text-red-400">{error}</p>
+        )}
+
+        {consentPending !== null && (
+          <div className="rounded-lg border border-accent bg-accent/10 px-4 py-3 space-y-3">
+            <p className="text-sm font-semibold text-ink">
+              ¿Compartir tu ubicación para que el cliente pueda seguirte?
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-bold text-white"
+                onClick={() => { startTracking(consentPending); setConsentPending(null); }}
+              >
+                Sí, compartir
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink"
+                onClick={() => setConsentPending(null)}
+              >
+                No por ahora
+              </button>
+            </div>
+          </div>
         )}
 
         {orders.length === 0 ? (
@@ -186,6 +268,27 @@ export default function DriverOrdersPage() {
               </div>
 
               <div className="flex gap-2 pt-1 flex-wrap">
+                {/* GPS indicators */}
+                {watchIds.has(order.id) && (
+                  <span className="rounded px-2 py-0.5 text-xs font-semibold bg-green-900/30 text-green-400">
+                    Compartiendo ubicación
+                  </span>
+                )}
+                {gpsErrors.has(order.id) && (
+                  <span className="rounded px-2 py-0.5 text-xs font-semibold bg-red-900/30 text-red-400">
+                    {gpsErrors.get(order.id)}
+                  </span>
+                )}
+                {/* Resume button for EN_REPARTO orders not yet tracking */}
+                {order.status === 'EN_REPARTO' && !watchIds.has(order.id) && !gpsErrors.has(order.id) && (
+                  <button
+                    type="button"
+                    onClick={() => startTracking(order.id)}
+                    className="rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink"
+                  >
+                    Reanudar seguimiento
+                  </button>
+                )}
                 {order.address_json && formatAddress(order.address_json) !== 'Sin dirección' && (
                   <a
                     href={`https://maps.google.com/maps?q=${encodeURIComponent(formatAddress(order.address_json))}`}
