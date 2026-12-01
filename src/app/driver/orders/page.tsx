@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
 
@@ -112,12 +113,17 @@ export default function DriverOrdersPage() {
       <div className="mx-auto max-w-lg space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold text-ink">Pedidos a entregar</h1>
-          <button
-            onClick={handleLogout}
-            className="text-xs text-muted underline"
-          >
-            Salir
-          </button>
+          <div className="flex items-center gap-3">
+            <Link href="/driver/history" className="text-xs text-muted underline">
+              Historial
+            </Link>
+            <button
+              onClick={handleLogout}
+              className="text-xs text-muted underline"
+            >
+              Salir
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -135,7 +141,12 @@ export default function DriverOrdersPage() {
               className="rounded-lg border border-line bg-surface p-4 space-y-3"
             >
               <div className="flex items-center justify-between">
-                <span className="font-bold text-ink">#{order.order_number}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-ink">#{order.order_number}</span>
+                  <span className="rounded px-2 py-0.5 text-xs font-semibold bg-green-900/30 text-green-400">
+                    Asignado a ti
+                  </span>
+                </div>
                 <span className={`rounded px-2 py-0.5 text-xs font-semibold ${
                   order.status === 'EN_REPARTO'
                     ? 'bg-accent/20 text-accent'
@@ -174,7 +185,17 @@ export default function DriverOrdersPage() {
                 </span>
               </div>
 
-              <div className="flex gap-2 pt-1">
+              <div className="flex gap-2 pt-1 flex-wrap">
+                {order.address_json && formatAddress(order.address_json) !== 'Sin dirección' && (
+                  <a
+                    href={`https://maps.google.com/maps?q=${encodeURIComponent(formatAddress(order.address_json))}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold text-accent"
+                  >
+                    Ver en Maps
+                  </a>
+                )}
                 {order.status === 'LISTO_PARA_ENTREGAR' && (
                   <button
                     onClick={() => updateStatus(order.id, 'EN_REPARTO')}

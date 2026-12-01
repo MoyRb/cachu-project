@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TopBar } from "@/components/ui/TopBar";
+import { AssignDriverModal } from "@/components/staff/AssignDriverModal";
 import { useCajaSession } from "@/hooks/useCajaSession";
 import { kitchenFetch } from "@/lib/kitchen/fetch";
 import type { Order } from "@/lib/kitchen/types";
@@ -172,6 +173,10 @@ export default function CajaPage() {
   // Estado de impresión para pedidos (pendientes y tabla de hoy)
   const [printingOrderId, setPrintingOrderId] = useState<number | null>(null);
   const [printOrderError, setPrintOrderError] = useState<string | null>(null);
+
+  // Estado para asignación de repartidor
+  const [assignModalOrderId, setAssignModalOrderId] = useState<number | null>(null);
+  const [assignedDrivers, setAssignedDrivers] = useState<Record<number, string>>({});
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -671,6 +676,7 @@ export default function CajaPage() {
                   <th className="px-3 py-2">Pago</th>
                   <th className="px-3 py-2 text-right">Total MXN</th>
                   <th className="px-3 py-2">Ticket</th>
+                  <th className="px-3 py-2">Repartidor</th>
                 </tr>
               </thead>
               <tbody>
@@ -720,11 +726,30 @@ export default function CajaPage() {
                         </Button>
                       </div>
                     </td>
+                    <td className="px-3 py-2">
+                      {order.type === "DELIVERY" ? (
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs text-muted">
+                            {assignedDrivers[order.id] ?? "Sin repartidor"}
+                          </span>
+                          <Button
+                            size="md"
+                            variant="secondary"
+                            type="button"
+                            onClick={() => setAssignModalOrderId(order.id)}
+                          >
+                            Asignar
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!todayLoading && todayOrders.length === 0 && (
                   <tr>
-                    <td className="px-3 py-5 text-center text-muted" colSpan={8}>
+                    <td className="px-3 py-5 text-center text-muted" colSpan={9}>
                       No hay pedidos para hoy con los filtros seleccionados.
                     </td>
                   </tr>
@@ -893,6 +918,18 @@ export default function CajaPage() {
           </p>
         )}
       </div>
+
+      {assignModalOrderId !== null && accessToken && (
+        <AssignDriverModal
+          orderId={assignModalOrderId}
+          currentDriverId={null}
+          token={accessToken}
+          onClose={() => setAssignModalOrderId(null)}
+          onAssigned={() => {
+            void loadTodayPanel();
+          }}
+        />
+      )}
     </main>
   );
 }
