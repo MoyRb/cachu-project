@@ -3,19 +3,14 @@
 -- SECURITY DEFINER so it runs with elevated privileges;
 -- caller must be authenticated staff (enforced in the API route, not here).
 --
--- Expected payment_status values used in this function:
---   Pending states : 'AWAITING_PAYMENT'  (production)  OR  'PENDIENTE'  (local migration enum)
---   Paid states    : 'PAID'              (production)  OR  'APROBADO'   (local migration enum)
---   Cancelled states: 'CANCELLED'        (production)  OR  'CANCELADO'  (local migration enum)
+-- Confirmed production schema (project mhqeehkakqaeqbwtlroq, 2026-11-30):
+--   orders.payment_status : payment_status_type {AWAITING_PAYMENT, PAID, CANCELLED}
+--   payments.status       : payment_status      {PENDIENTE, APROBADO, RECHAZADO, CANCELADO}
 --
--- IMPORTANT: The UPDATE below sets payment_status = 'PAID' which matches the production
--- enum. If applying locally against the local enum (PENDIENTE/APROBADO/CANCELADO),
--- change 'PAID' to 'APROBADO' and 'AWAITING_PAYMENT' / 'PENDIENTE' checks accordingly.
--- Run query #14 from DATABASE_DRIFT_REPORT.md to confirm the real production enum values
--- before executing this migration.
---
--- payments.status insert value is 'PENDIENTE' (local migration enum value).
--- Production value may be 'AWAITING_PAYMENT' — verify via query #14 and update if needed.
+-- The UPDATE below sets orders.payment_status = 'PAID' — matches confirmed payment_status_type.
+-- The INSERT below sets payments.status = 'APROBADO' — staff is physically confirming the
+-- payment (cash/card in hand), so the record is immediately approved, not pending.
+-- orders.payment_status = PAID and payments.status = APROBADO are coherent.
 
 CREATE OR REPLACE FUNCTION public.process_staff_payment(
   p_order_id      bigint,
@@ -73,13 +68,10 @@ BEGIN
   END IF;
 
   -- Insert payment record.
-  -- NOTE: Verify payments.status enum before applying. If production uses
-  -- 'AWAITING_PAYMENT/PAID/CANCELLED', change 'PENDIENTE' below to 'AWAITING_PAYMENT'.
-  -- Run DATABASE_DRIFT_REPORT.md query #14 to confirm.
-  -- payments.status = 'PENDIENTE' matches local migration enum.
-  -- Production value may be 'AWAITING_PAYMENT' — verify via DATABASE_DRIFT_REPORT.md query #14.
+  -- payments.status = 'APROBADO': staff is physically confirming the payment,
+  -- so the record is immediately approved (confirmed production enum value).
   INSERT INTO public.payments (order_id, provider, status, amount_cents, method)
-  VALUES (p_order_id, p_method, 'PENDIENTE', p_amount_cents, p_method)
+  VALUES (p_order_id, p_method, 'APROBADO', p_amount_cents, p_method)
   RETURNING id INTO v_payment_id;
 
   -- Update order: mark paid, record who authorized it.

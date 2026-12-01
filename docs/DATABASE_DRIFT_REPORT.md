@@ -199,3 +199,27 @@ The following assumptions apply to `supabase/migrations/20261130120000_rls_polic
 
 Actual verification output is in `docs/SECURITY_TEST_RESULTS.md`.
 Summary: lint 0 errors, tsc clean, Vitest 23/23 passed, build successful, Playwright 10 live / 6 skipped / 0 failed.
+
+---
+
+## Corte 7A — Confirmed Production Schema (2026-11-30)
+
+Schema inspection confirmed by manual query against project `mhqeehkakqaeqbwtlroq`:
+
+| Column | Table | Confirmed Type | Enum Values |
+|---|---|---|---|
+| `payment_status` | `orders` | `payment_status_type` | `AWAITING_PAYMENT, PAID, CANCELLED` |
+| `status` | `payments` | `payment_status` | `PENDIENTE, APROBADO, RECHAZADO, CANCELADO` |
+| `paid_at` | `orders` | `timestamptz` | — |
+| `paid_by` | `orders` | `uuid` | — |
+| `customer_id` | `orders` | `uuid` | — |
+| `method` | `payments` | `text` | — |
+
+**`app_role` enum:** Does NOT yet contain `CAJA` — migration `20261130100000` adds it.
+
+**Migration compatibility:**
+- Migration `20261130100000`: `payment_status` column ADD is guarded with `IF NOT EXISTS` — safe, column already exists in production.
+- Migration `20261130110000`: `process_staff_payment` INSERT uses `payments.status = 'APROBADO'` — matches confirmed `payment_status` enum.
+- Migration `20261130110000`: `orders.payment_status = 'PAID'` — matches confirmed `payment_status_type` enum.
+- Migration `20261130110000`: guard `NOT IN ('AWAITING_PAYMENT', 'PENDIENTE')` — dual-safe; in production only `AWAITING_PAYMENT` will match (text comparison is safe since `payment_status::text` is used).
+- Migration `20261130120000`: RLS policies do not filter by `payment_status` — compatible with both enums.

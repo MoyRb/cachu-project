@@ -43,3 +43,11 @@ supabase/.env
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Playwright test results
+test-results/
+playwright-report/
+.playwright/
+
+# Claude personal configs
+.claude/settings.local.json
