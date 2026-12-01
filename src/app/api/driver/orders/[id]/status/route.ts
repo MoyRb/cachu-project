@@ -32,7 +32,7 @@ export async function PATCH(
 
     const { data: order, error: fetchError } = await supabase
       .from('orders')
-      .select('id, type, status')
+      .select('id, type, status, driver_id')
       .eq('id', orderId)
       .single();
 
@@ -44,14 +44,20 @@ export async function PATCH(
       return jsonError('Order is not a delivery order', 400);
     }
 
+    // Ownership check: DRIVER can only update orders assigned to them
+    if (auth.role === 'DRIVER' && order.driver_id !== auth.userId) {
+      return jsonError('Forbidden', 403);
+    }
+
+    // EN_REPARTO requires a driver to be assigned
+    if (status === 'EN_REPARTO' && !order.driver_id) {
+      return jsonError('No driver assigned to this order', 400);
+    }
+
     const updateData: Record<string, unknown> = {
       status,
       updated_at: new Date().toISOString(),
     };
-
-    if (status === 'EN_REPARTO') {
-      updateData.driver_id = auth.userId;
-    }
 
     const { error: updateError } = await supabase
       .from('orders')

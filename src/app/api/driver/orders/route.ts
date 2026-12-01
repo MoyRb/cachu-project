@@ -15,14 +15,20 @@ export async function GET(request: NextRequest) {
 
     const supabase = getSupabaseAdmin();
 
-    const { data, error } = await supabase
+    let query = supabase
       .from('orders')
       .select(
         'id, order_number, created_at, status, payment_status, total_cents, customer_name, customer_phone, address_json, delivery_fee_cents, notes'
       )
       .eq('type', 'DELIVERY')
-      .in('status', DELIVERY_STATUSES)
-      .order('created_at', { ascending: true });
+      .in('status', DELIVERY_STATUSES);
+
+    // DRIVER sees only their assigned orders; ADMIN sees all
+    if (auth.role === 'DRIVER') {
+      query = query.eq('driver_id', auth.userId);
+    }
+
+    const { data, error } = await query.order('created_at', { ascending: true });
 
     if (error) {
       throw new Error(error.message);
