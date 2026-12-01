@@ -13,7 +13,7 @@ type Props = {
   orderId: number;
   currentDriverId: string | null;
   onClose: () => void;
-  onAssigned: () => void;
+  onAssigned: (info: { driverId: string | null; email: string | null }) => void;
   token: string;
 };
 
@@ -69,7 +69,11 @@ export function AssignDriverModal({ orderId, currentDriverId, onClose, onAssigne
           typeof data?.error === 'string' ? data.error : 'No se pudo asignar el repartidor.'
         );
       }
-      onAssigned();
+      const selectedEmail = drivers.find((d) => d.id === selectedDriverId)?.email ?? null;
+      onAssigned({
+        driverId: selectedDriverId === '' ? null : selectedDriverId,
+        email: selectedEmail,
+      });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al asignar repartidor.');

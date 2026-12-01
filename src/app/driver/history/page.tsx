@@ -96,9 +96,22 @@ export default function DriverHistoryPage() {
       <div className="mx-auto max-w-lg space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold text-ink">Historial de entregas</h1>
-          <Link href="/driver/orders" className="text-xs text-muted underline">
-            Volver
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link href="/driver/orders" className="text-xs text-muted underline">
+              Volver
+            </Link>
+            <button
+              type="button"
+              className="text-xs text-muted underline"
+              onClick={() => {
+                void supabaseBrowser.auth.signOut().then(() => {
+                  router.replace('/driver/login');
+                });
+              }}
+            >
+              Cerrar sesión
+            </button>
+          </div>
         </div>
 
         <p className="text-xs text-muted">Entregas completadas en los últimos 30 días.</p>

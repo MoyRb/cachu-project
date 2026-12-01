@@ -925,7 +925,11 @@ export default function CajaPage() {
           currentDriverId={null}
           token={accessToken}
           onClose={() => setAssignModalOrderId(null)}
-          onAssigned={() => {
+          onAssigned={(info) => {
+            setAssignedDrivers(prev => ({
+              ...prev,
+              [assignModalOrderId!]: info.email ?? 'Sin repartidor',
+            }));
             void loadTodayPanel();
           }}
         />
