@@ -109,12 +109,10 @@ REVOKE EXECUTE ON FUNCTION public.process_staff_payment(bigint, int, text, uuid)
 REVOKE EXECUTE ON FUNCTION public.process_staff_payment(bigint, int, text, uuid) FROM authenticated;
 
 -- Also restrict existing RPCs that are SECURITY DEFINER (must run after they exist in DB).
--- Wrapped in DO blocks so the migration is idempotent when a function doesn't exist locally.
-DO $$ BEGIN
-  REVOKE EXECUTE ON FUNCTION public.create_order_with_items FROM PUBLIC, anon, authenticated;
-EXCEPTION WHEN undefined_function THEN NULL;
-END $$;
-DO $$ BEGIN
-  REVOKE EXECUTE ON FUNCTION public.finalize_customer_purchase FROM PUBLIC, anon, authenticated;
-EXCEPTION WHEN undefined_function THEN NULL;
-END $$;
+-- Full argument list used for precision (from pg_dump of production, 2026-12-01).
+REVOKE EXECUTE ON FUNCTION public.create_order_with_items(
+  text, jsonb, text, text, text, jsonb, integer, integer, integer
+) FROM PUBLIC, anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.finalize_customer_purchase(bigint)
+  FROM PUBLIC, anon, authenticated;
