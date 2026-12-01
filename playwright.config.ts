@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalSetup: './tests/e2e/globalSetup.ts',
   fullyParallel: false,
   retries: 0,
   use: {
@@ -15,6 +16,7 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
     env: {
+      NODE_ENV: 'test',
       NEXT_PUBLIC_APP_MODE: 'staff',
     },
   },

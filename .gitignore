@@ -48,6 +48,7 @@ next-env.d.ts
 test-results/
 playwright-report/
 .playwright/
+tests/e2e/.auth/
 
 # Claude personal configs
 .claude/settings.local.json
