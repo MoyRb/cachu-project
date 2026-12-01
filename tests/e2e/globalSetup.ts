@@ -22,8 +22,11 @@ export interface AuthState {
   customerToken: string;
   customerUserId: string;
   inactiveToken: string;
+  driverToken: string;
+  driverUserId: string;
   testUnpaidOrderId: number;
   testPaidOrderId: number;
+  testDeliveryOrderId: number;
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -32,6 +35,7 @@ const EMAIL_ADMIN    = 'e2e-admin@test.cachu';
 const EMAIL_PLANCHA  = 'e2e-plancha@test.cachu';
 const EMAIL_INACTIVE = 'e2e-inactive@test.cachu';
 const EMAIL_CUSTOMER = 'e2e-customer@test.cachu';
+const EMAIL_DRIVER   = 'e2e-driver@test.cachu';
 const TEST_PASSWORD  = 'E2eTestPass123!';
 const STATE_PATH     = path.join(__dirname, '.auth', 'state.json');
 
@@ -163,21 +167,21 @@ export default async function globalSetup(_config: FullConfig) {
   console.log('\n🔧 E2E global setup: creating test accounts and fixtures...');
 
   // ── 1. Auth users ──────────────────────────────────────────────────────────
-  const [adminUserId, planchaUserId, inactiveUserId, customerUserId] = await Promise.all([
+  const [adminUserId, planchaUserId, inactiveUserId, customerUserId, driverUserId] = await Promise.all([
     createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_ADMIN,    TEST_PASSWORD),
     createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_PLANCHA,  TEST_PASSWORD),
     createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_INACTIVE, TEST_PASSWORD),
     createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_CUSTOMER, TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_DRIVER,   TEST_PASSWORD),
   ]);
 
   // ── 2. Staff roles (delete-first for idempotency) ─────────────────────────
-  await Promise.all([
-    restDel(supabaseUrl, serviceRoleKey, 'staff_roles', `user_id=in.(${adminUserId},${planchaUserId},${inactiveUserId})`),
-  ]);
+  await restDel(supabaseUrl, serviceRoleKey, 'staff_roles', `user_id=in.(${adminUserId},${planchaUserId},${inactiveUserId},${driverUserId})`);
   await Promise.all([
     restInsert(supabaseUrl, serviceRoleKey, 'staff_roles', { user_id: adminUserId,    role: 'ADMIN',   is_active: true  }),
     restInsert(supabaseUrl, serviceRoleKey, 'staff_roles', { user_id: planchaUserId,  role: 'PLANCHA', is_active: true  }),
     restInsert(supabaseUrl, serviceRoleKey, 'staff_roles', { user_id: inactiveUserId, role: 'ADMIN',   is_active: false }),
+    restInsert(supabaseUrl, serviceRoleKey, 'staff_roles', { user_id: driverUserId,   role: 'DRIVER',  is_active: true  }),
   ]);
 
   // ── 3. Loyalty account for customer ───────────────────────────────────────
@@ -192,8 +196,8 @@ export default async function globalSetup(_config: FullConfig) {
   });
 
   // ── 4. Test orders (clean up previous runs first) ─────────────────────────
-  // order_numbers 9001/9002 are reserved for E2E tests
-  await restDel(supabaseUrl, serviceRoleKey, 'orders', 'order_number=in.(9001,9002)');
+  // order_numbers 9001/9002/9003 are reserved for E2E tests
+  await restDel(supabaseUrl, serviceRoleKey, 'orders', 'order_number=in.(9001,9002,9003)');
 
   // Unpaid order (10 000 cts = 1 loyalty point earned after payment)
   const unpaidOrder = await restInsert(supabaseUrl, serviceRoleKey, 'orders', {
@@ -230,12 +234,28 @@ export default async function globalSetup(_config: FullConfig) {
     method:      'cash',
   });
 
+  // Delivery order for driver tests
+  const deliveryOrder = await restInsert(supabaseUrl, serviceRoleKey, 'orders', {
+    order_number:      9003,
+    type:              'DELIVERY',
+    customer_name:     'E2E Delivery Customer',
+    customer_phone:    '5551234567',
+    address_json:      { street: 'Av. Siempre Viva 742', colonia: 'Springfield', city: 'CDMX' },
+    total_cents:       15000,
+    subtotal_cents:    13000,
+    delivery_fee_cents: 2000,
+    payment_status:    'PAID',
+    status:            'LISTO_PARA_ENTREGAR',
+  });
+  const testDeliveryOrderId = deliveryOrder.id as number;
+
   // ── 5. Sign in users ────────────────────────────────────────────────────────
-  const [adminToken, planchaToken, inactiveToken, customerToken] = await Promise.all([
+  const [adminToken, planchaToken, inactiveToken, customerToken, driverToken] = await Promise.all([
     signIn(supabaseUrl, anonKey, EMAIL_ADMIN,    TEST_PASSWORD),
     signIn(supabaseUrl, anonKey, EMAIL_PLANCHA,  TEST_PASSWORD),
     signIn(supabaseUrl, anonKey, EMAIL_INACTIVE, TEST_PASSWORD),
     signIn(supabaseUrl, anonKey, EMAIL_CUSTOMER, TEST_PASSWORD),
+    signIn(supabaseUrl, anonKey, EMAIL_DRIVER,   TEST_PASSWORD),
   ]);
 
   // ── 6. Persist state ────────────────────────────────────────────────────────
@@ -250,10 +270,13 @@ export default async function globalSetup(_config: FullConfig) {
     customerToken,
     customerUserId,
     inactiveToken,
+    driverToken,
+    driverUserId,
     testUnpaidOrderId,
     testPaidOrderId,
+    testDeliveryOrderId,
   };
   fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2));
 
-  console.log(`✅ E2E fixtures ready — unpaid=${testUnpaidOrderId}, paid=${testPaidOrderId}\n`);
+  console.log(`✅ E2E fixtures ready — unpaid=${testUnpaidOrderId}, paid=${testPaidOrderId}, delivery=${testDeliveryOrderId}\n`);
 }

@@ -1,7 +1,10 @@
 # CACHUBURGER — Plan de Despliegue V2
-**Corte 6A — 2026-11-30**
+**Corte 6A — 2026-11-30 | Actualizado Corte 7C — 2026-12-01**
 
 > Documento de planificación. No se realiza ningún cambio en Vercel todavía.
+>
+> **Estado Corte 7C:** middleware de aislamiento implementado, manifests por modo, rutas driver creadas.
+> Las 4 secciones de rutas (§4) reflejan el estado actual implementado.
 
 ---
 
@@ -108,10 +111,10 @@ La restricción real se implementa en el middleware y en las API routes.
 ### cachu-driver
 
 **Rutas habilitadas:**
-- `/driver/*` (rutas nuevas, aún no existen)
-- `GET /api/driver/orders`
-- `PATCH /api/driver/orders/[id]/status`
-- `POST /api/driver/location`
+- `/driver/login` — login de repartidor (pública)
+- `/driver/orders` — lista de pedidos a entregar (requiere sesión Supabase)
+- `GET /api/driver/orders` — pedidos DELIVERY en LISTO_PARA_ENTREGAR / EN_REPARTO (requiere rol DRIVER o ADMIN)
+- `PATCH /api/driver/orders/[id]/status` — actualizar a EN_REPARTO o ENTREGADO (requiere rol DRIVER o ADMIN)
 
 **Rutas bloqueadas:**
 - Todo lo demás

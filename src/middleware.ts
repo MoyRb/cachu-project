@@ -1,51 +1,49 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import {
+  type AppMode,
+  isValidMode,
+  isAllowedForMode,
+  isStaffProtectedPath,
+  isDriverProtectedPath,
+} from '@/lib/app-mode';
 
-const appMode = process.env.NEXT_PUBLIC_APP_MODE ?? 'customer';
+const rawMode = process.env.NEXT_PUBLIC_APP_MODE ?? 'customer';
+const appMode: AppMode = isValidMode(rawMode) ? rawMode : 'customer';
 
-const isStaffPath = (p: string) =>
-  p === '/caja' || p.startsWith('/cocina') || p.startsWith('/staff');
-
-const isCustomerPath = (p: string) =>
-  p.startsWith('/cliente') || p.startsWith('/kiosco') || p === '/';
+function buildSupabaseClient(request: NextRequest, response: NextResponse) {
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (cookiesToSet) => {
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options)
+          );
+        },
+      },
+    }
+  );
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Never touch customer/kiosk paths — prevents redirect loops
-  if (isCustomerPath(pathname)) {
-    return NextResponse.next();
+  // ── 1. App-mode isolation ────────────────────────────────────────────────
+  // Block routes that don't belong to this deployment mode (returns 404).
+  // Staff mode is allow-all; auth is enforced per route handler.
+  if (!isAllowedForMode(pathname, appMode)) {
+    return new NextResponse(null, { status: 404 });
   }
 
-  // Customer mode: redirect staff pages to /kiosco (preserves V1 behavior)
-  if (appMode === 'customer' && isStaffPath(pathname) && pathname !== '/staff/login') {
-    const url = request.nextUrl.clone();
-    url.pathname = '/kiosco';
-    url.search = '';
-    return NextResponse.redirect(url);
-  }
-
-  // Staff paths: check session cookie presence using @supabase/ssr
-  // NOTE: supabase.auth.getSession() reads from the cookie but does NOT
-  // cryptographically verify the JWT — this is a UX redirect gate only.
-  // Actual security enforcement happens in API routes via getUser(token).
-  if (isStaffPath(pathname) && pathname !== '/staff/login') {
+  // ── 2. Staff authentication gate (UX redirect, not the security layer) ───
+  // getStaffContext() in each API route handler is the actual security gate.
+  if (appMode === 'staff' && isStaffProtectedPath(pathname)) {
     const response = NextResponse.next();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll: () => request.cookies.getAll(),
-          setAll: (cookiesToSet) => {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              response.cookies.set(name, value, options)
-            );
-          },
-        },
-      }
-    );
+    const supabase = buildSupabaseClient(request, response);
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
       const url = request.nextUrl.clone();
@@ -56,9 +54,34 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  // ── 3. Driver authentication gate ────────────────────────────────────────
+  if (appMode === 'driver' && isDriverProtectedPath(pathname)) {
+    const response = NextResponse.next();
+    const supabase = buildSupabaseClient(request, response);
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/driver/login';
+      url.search = '';
+      return NextResponse.redirect(url);
+    }
+    return response;
+  }
+
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/cocina/:path*', '/caja', '/staff/:path*', '/ui-kit/:path*'],
+  // Run on all page and API routes; exclude Next.js internals and static assets.
+  matcher: [
+    '/caja',
+    '/cocina/:path*',
+    '/staff/:path*',
+    '/kiosco/:path*',
+    '/cliente/:path*',
+    '/driver/:path*',
+    '/api/:path*',
+    '/print/:path*',
+    '/ui-kit/:path*',
+  ],
 };

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
-export type StaffRole = 'ADMIN' | 'PLANCHA' | 'FREIDORA' | 'EMPAQUETADO' | 'CAJA';
+export type StaffRole = 'ADMIN' | 'PLANCHA' | 'FREIDORA' | 'EMPAQUETADO' | 'CAJA' | 'DRIVER';
 
 export interface StaffContext {
   role: StaffRole;

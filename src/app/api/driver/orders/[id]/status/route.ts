@@ -1,0 +1,84 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
+import { getStaffContext, ensureStaffRole, StaffAuthError } from '@/lib/staff-auth';
+
+const DRIVER_ALLOWED_STATUSES = ['EN_REPARTO', 'ENTREGADO'] as const;
+
+function jsonError(message: string, status = 400) {
+  return NextResponse.json({ error: message }, { status });
+}
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await getStaffContext(request);
+    ensureStaffRole(auth.role, ['DRIVER', 'ADMIN']);
+
+    const { id } = await params;
+    const orderId = Number(id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return jsonError('Invalid order id');
+    }
+
+    const body = await request.json();
+    const { status } = body;
+    if (!DRIVER_ALLOWED_STATUSES.includes(status)) {
+      return jsonError('Invalid status. Allowed: EN_REPARTO, ENTREGADO');
+    }
+
+    const supabase = getSupabaseAdmin();
+
+    const { data: order, error: fetchError } = await supabase
+      .from('orders')
+      .select('id, type, status')
+      .eq('id', orderId)
+      .single();
+
+    if (fetchError || !order) {
+      return jsonError('Not found', 404);
+    }
+
+    if (order.type !== 'DELIVERY') {
+      return jsonError('Order is not a delivery order', 400);
+    }
+
+    const updateData: Record<string, unknown> = {
+      status,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (status === 'EN_REPARTO') {
+      updateData.driver_id = auth.userId;
+    }
+
+    const { error: updateError } = await supabase
+      .from('orders')
+      .update(updateData)
+      .eq('id', orderId);
+
+    if (updateError) {
+      throw new Error(updateError.message);
+    }
+
+    const { data: updated, error: refetchError } = await supabase
+      .from('orders')
+      .select('id, order_number, status, driver_id')
+      .eq('id', orderId)
+      .single();
+
+    if (refetchError) {
+      throw new Error(refetchError.message);
+    }
+
+    return NextResponse.json({ order: updated });
+  } catch (error) {
+    if (error instanceof StaffAuthError) {
+      return jsonError(error.message, error.statusCode);
+    }
+    const message = error instanceof Error ? error.message : 'Unauthorized';
+    const status = message.startsWith('Server misconfigured') ? 500 : 401;
+    return jsonError(message, status);
+  }
+}
