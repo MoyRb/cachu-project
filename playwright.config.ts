@@ -12,7 +12,8 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     url: 'http://localhost:3000',
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120000,
     env: {
       NEXT_PUBLIC_APP_MODE: 'staff',
     },
