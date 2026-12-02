@@ -10,7 +10,38 @@ function loadAuthState(): AuthState | null {
 }
 
 let auth: AuthState | null = null;
-test.beforeAll(() => { auth = loadAuthState(); });
+
+function srHeaders(serviceRoleKey: string) {
+  return {
+    'Content-Type': 'application/json',
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+  };
+}
+
+test.beforeAll(async () => {
+  auth = loadAuthState();
+  if (!auth) return;
+
+  // Reset order states to LISTO_PARA_ENTREGAR so tests are independent of spec ordering
+  const { supabaseUrl, serviceRoleKey, testDeliveryOrderId, testDelivery2OrderId } = auth;
+  await Promise.all([
+    fetch(`${supabaseUrl}/rest/v1/driver_locations?order_id=in.(${testDeliveryOrderId},${testDelivery2OrderId})`, {
+      method: 'DELETE',
+      headers: srHeaders(serviceRoleKey),
+    }),
+    fetch(`${supabaseUrl}/rest/v1/orders?id=eq.${testDeliveryOrderId}`, {
+      method: 'PATCH',
+      headers: srHeaders(serviceRoleKey),
+      body: JSON.stringify({ status: 'LISTO_PARA_ENTREGAR' }),
+    }),
+    fetch(`${supabaseUrl}/rest/v1/orders?id=eq.${testDelivery2OrderId}`, {
+      method: 'PATCH',
+      headers: srHeaders(serviceRoleKey),
+      body: JSON.stringify({ status: 'LISTO_PARA_ENTREGAR' }),
+    }),
+  ]);
+});
 
 test('driver sees only own assigned orders', async ({ request }) => {
   test.skip(!auth, 'Auth state not available');
