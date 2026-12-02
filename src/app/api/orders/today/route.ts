@@ -23,6 +23,7 @@ type OrderRow = {
   subtotal_cents?: number | null;
   delivery_fee_cents?: number | null;
   printed_customer_at?: string | null;
+  driver_id?: string | null;
 };
 
 function jsonError(message: string, status = 400) {
@@ -102,7 +103,7 @@ export async function GET(request: NextRequest) {
     let query = supabase
       .from("orders")
       .select(
-        "id, order_number, created_at, source, type, status, payment_status, total_cents, subtotal_cents, delivery_fee_cents, printed_customer_at",
+        "id, order_number, created_at, source, type, status, payment_status, total_cents, subtotal_cents, delivery_fee_cents, printed_customer_at, driver_id",
       )
       .gte("created_at", startIso)
       .lt("created_at", endIso)
@@ -121,6 +122,18 @@ export async function GET(request: NextRequest) {
     }
 
     const orders = (data ?? []) as OrderRow[];
+
+    // Batch-fetch driver emails for delivery orders that have a driver assigned
+    const driverIds = [...new Set(orders.map((o) => o.driver_id).filter((id): id is string => !!id))];
+    const driverEmailMap: Record<string, string> = {};
+    await Promise.all(
+      driverIds.map(async (uid) => {
+        const { data: userData } = await supabase.auth.admin.getUserById(uid);
+        if (userData?.user?.email) {
+          driverEmailMap[uid] = userData.user.email;
+        }
+      }),
+    );
 
     const summary = {
       total_sales_cents: 0,
@@ -177,6 +190,8 @@ export async function GET(request: NextRequest) {
         payment_status: order.payment_status ?? "AWAITING_PAYMENT",
         total_cents: resolveTotalCents(order),
         printed_customer_at: order.printed_customer_at ?? null,
+        driver_id: order.driver_id ?? null,
+        driver_email: order.driver_id ? (driverEmailMap[order.driver_id] ?? null) : null,
       })),
     });
   } catch (error) {

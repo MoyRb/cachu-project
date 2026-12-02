@@ -56,6 +56,8 @@ type TodayOrder = {
   payment_status: "AWAITING_PAYMENT" | "PAID" | "CANCELLED";
   total_cents: number;
   printed_customer_at: string | null;
+  driver_id?: string | null;
+  driver_email?: string | null;
 };
 
 type TodaySummary = {
@@ -253,9 +255,20 @@ export default function CajaPage() {
           resolveRequestError(payload, new Error("No se pudo cargar el panel de hoy.")),
         );
       }
-      setTodayOrders(payload?.orders ?? []);
+      const fetchedOrders: TodayOrder[] = payload?.orders ?? [];
+      setTodayOrders(fetchedOrders);
       setTodaySummary(payload?.summary ?? null);
       setTodayError(null);
+      // Persist driver assignments loaded from API (survives page reload)
+      setAssignedDrivers((prev) => {
+        const next = { ...prev };
+        for (const order of fetchedOrders) {
+          if (order.type === "DELIVERY" && order.driver_email !== undefined) {
+            next[order.id] = order.driver_email ?? "Sin repartidor";
+          }
+        }
+        return next;
+      });
     } catch (panelError) {
       setTodayError(resolveRequestError(null, panelError));
     } finally {
