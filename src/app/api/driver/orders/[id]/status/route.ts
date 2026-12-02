@@ -54,6 +54,16 @@ export async function PATCH(
       return jsonError('No driver assigned to this order', 400);
     }
 
+    // Prevent backward transitions
+    const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+      'LISTO_PARA_ENTREGAR': ['EN_REPARTO'],
+      'EN_REPARTO': ['ENTREGADO'],
+    };
+    const allowed = ALLOWED_TRANSITIONS[order.status as string] ?? [];
+    if (!allowed.includes(status)) {
+      return jsonError(`Cannot transition from ${order.status} to ${status}`, 400);
+    }
+
     const updateData: Record<string, unknown> = {
       status,
       updated_at: new Date().toISOString(),

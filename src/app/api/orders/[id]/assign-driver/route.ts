@@ -14,7 +14,7 @@ export async function PATCH(
 ) {
   try {
     const auth = await getStaffContext(request);
-    ensureStaffRole(auth.role, ['ADMIN']);
+    ensureStaffRole(auth.role, ['ADMIN', 'CAJA']);
 
     const { id } = await params;
     const orderId = Number(id);
@@ -74,13 +74,9 @@ export async function PATCH(
     }
 
     // On driver_id change (including unassign to null), delete driver_locations
-    try {
-      await supabase
-        .from('driver_locations')
-        .delete()
-        .eq('order_id', orderId);
-    } catch {
-      // driver_locations table may not exist in local dev — ignore
+    const { error: delError } = await supabase.from('driver_locations').delete().eq('order_id', orderId);
+    if (delError) {
+      console.error('Failed to delete driver_locations on reassign:', delError.message);
     }
 
     // Refetch updated order

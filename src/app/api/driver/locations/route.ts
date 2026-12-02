@@ -83,8 +83,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (error instanceof StaffAuthError) {
       return jsonError(error.message, error.statusCode);
     }
-    const message = error instanceof Error ? error.message : 'Unauthorized';
-    const status = message.startsWith('Server misconfigured') ? 500 : 401;
-    return jsonError(message, status);
+    const message = error instanceof Error ? error.message : '';
+    if (message.startsWith('Server misconfigured')) {
+      return jsonError(message, 500);
+    }
+    return jsonError('Internal server error', 500);
   }
 }
