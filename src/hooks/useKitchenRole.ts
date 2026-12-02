@@ -24,7 +24,7 @@ export function useKitchenRole(defaultRole: KitchenRole) {
   const [hasSession, setHasSession] = useState<boolean>(() => {
     return getStoredKitchenSession() !== null;
   });
-  const [isReady, setIsReady] = useState(true);  // always ready after lazy init
+  const [isReady] = useState(true);  // always ready after lazy init
   const [accessToken, setAccessToken] = useState<string>("");
 
   useEffect(() => {

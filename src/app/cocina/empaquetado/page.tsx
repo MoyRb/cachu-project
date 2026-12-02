@@ -131,7 +131,7 @@ export default function EmpaquetadoPage() {
   }, [isAuthenticated, isLoading, router]);
 
   const loader = async ({
-    role: currentRole,
+    role: _currentRole,
     accessToken: currentAccessToken,
     signal,
   }: {

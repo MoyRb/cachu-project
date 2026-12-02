@@ -49,26 +49,6 @@ describe('GET /api/staff/drivers', () => {
       { user_id: 'driver-2' },
     ];
 
-    const mockSupabase = {
-      auth: {
-        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'admin-uuid' } }, error: null }),
-        admin: {
-          getUserById: vi
-            .fn()
-            .mockResolvedValueOnce({ data: { user: { email: 'driver1@example.com' } }, error: null })
-            .mockResolvedValueOnce({ data: { user: { email: 'driver2@example.com' } }, error: null }),
-        },
-      },
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        // drivers list query
-        then: undefined,
-        // resolve with driverRows
-        mockResolvedValue: undefined,
-      }),
-    };
-
     // We need a chain that resolves for the staff_roles query
     const driversChain = {
       select: vi.fn().mockReturnThis(),

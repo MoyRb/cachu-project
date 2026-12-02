@@ -61,7 +61,7 @@ export function useAwaitingPaymentCount({
       }
       setError(resolveRequestError(null, fetchError));
     }
-  }, [enabled, role, accessToken]);
+  }, [enabled, accessToken]);
 
   useEffect(() => {
     mountedRef.current = true;

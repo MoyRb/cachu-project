@@ -41,7 +41,7 @@ export async function PATCH(
       if (rawBody) {
         body = JSON.parse(rawBody);
       }
-    } catch (error) {
+    } catch {
       return jsonError('Invalid JSON');
     }
 

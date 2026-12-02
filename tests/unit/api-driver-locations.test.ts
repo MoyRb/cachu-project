@@ -8,7 +8,6 @@ vi.mock('@/lib/staff-auth', async (importOriginal) => {
 });
 
 import { getStaffContext } from '@/lib/staff-auth';
-import { StaffAuthError } from '@/lib/staff-auth';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
 
 function makeRequest(
@@ -49,22 +48,10 @@ describe('POST /api/driver/locations', () => {
         error: null,
       }),
     };
-    // 2: driver_locations rate-limit check — no existing row
-    const rateLimitChain = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-    };
-    // 3: upsert
-    const upsertChain = {
-      upsert: vi.fn().mockResolvedValue({ error: null }),
-    };
-
+    // 2: atomic RPC upsert_driver_location — returns ok: true
     const mockSupabase = {
-      from: vi.fn()
-        .mockReturnValueOnce(orderFetchChain)
-        .mockReturnValueOnce(rateLimitChain)
-        .mockReturnValueOnce(upsertChain),
+      from: vi.fn().mockReturnValueOnce(orderFetchChain),
+      rpc: vi.fn().mockResolvedValue({ data: { ok: true }, error: null }),
     };
     vi.mocked(getSupabaseAdmin).mockReturnValue(mockSupabase as never);
 

@@ -103,7 +103,7 @@ export default function PlanchaPage() {
   }, [isAuthenticated, isLoading, router]);
 
   const loader = async ({
-    role: currentRole,
+    role: _currentRole,
     accessToken: currentAccessToken,
     signal,
   }: {

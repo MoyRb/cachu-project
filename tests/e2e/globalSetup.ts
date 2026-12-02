@@ -86,13 +86,6 @@ async function adminPut(supabaseUrl: string, srk: string, path_: string, body: o
   });
 }
 
-async function adminDel(supabaseUrl: string, srk: string, path_: string) {
-  return fetch(`${supabaseUrl}${path_}`, {
-    method: 'DELETE',
-    headers: srHeaders(srk),
-  });
-}
-
 async function restInsert(
   supabaseUrl: string,
   srk: string,
@@ -159,7 +152,7 @@ async function signIn(supabaseUrl: string, anonKey: string, email: string, passw
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
-export default async function globalSetup(_config: FullConfig) {
+export default async function globalSetup(_: FullConfig) {
   const env = loadEnvFile(path.join(process.cwd(), '.env.test.local'));
 
   const supabaseUrl    = env.NEXT_PUBLIC_SUPABASE_URL   || '';

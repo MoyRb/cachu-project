@@ -9,7 +9,6 @@ vi.mock('@/lib/staff-auth', async (importOriginal) => {
 
 import { getStaffContext, StaffAuthError } from '@/lib/staff-auth';
 import { getSupabaseAdmin } from '@/lib/supabase/admin';
-import { makeMockSupabaseAdmin } from '../helpers/mock-supabase';
 
 function makePaymentRequest(body: object, auth?: string) {
   return new NextRequest('http://localhost/api/payments', {
