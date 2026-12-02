@@ -85,7 +85,7 @@ Key deliverables:
 - `docs/CORTE_7E_REPORT.md` — corte report
 
 ### Corte 7F — GPS Tracking en Tiempo Real
-**Completed** — 2026-12-01
+**Completed** — 2026-12-01 · Final: 62 Vitest + 30 Playwright (0 failures)
 
 Key deliverables:
 - `supabase/migrations/20270103000000_driver_locations.sql` — `driver_locations` table, RLS, Realtime
