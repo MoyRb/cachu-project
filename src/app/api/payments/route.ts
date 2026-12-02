@@ -67,6 +67,9 @@ export async function POST(request: NextRequest) {
       if (reason === 'invalid_amount') {
         return jsonError('Invalid payment amount', 400);
       }
+      if (reason === 'unauthorized') {
+        return jsonError('Insufficient role for payment processing', 403);
+      }
       // Catch-all for unexpected reason values
       return jsonError(data.error ?? 'Payment failed', 500);
     }

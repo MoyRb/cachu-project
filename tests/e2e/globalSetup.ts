@@ -32,17 +32,25 @@ export interface AuthState {
   testPaidOrderId: number;
   testDeliveryOrderId: number;
   testDelivery2OrderId: number;
+  /** Order with customer_id pointing to a user with no loyalty_accounts — triggers finalize failure */
+  testNoLoyaltyOrderId: number;
+  /** Anonymous order (customer_id IS NULL) — finalize returns no_customer_id, payment commits */
+  testAnonOrderId: number;
+  /** Fresh unpaid order for concurrent-payment test */
+  testConcurrentOrderId: number;
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const EMAIL_ADMIN    = 'e2e-admin@test.cachu';
-const EMAIL_PLANCHA  = 'e2e-plancha@test.cachu';
-const EMAIL_INACTIVE = 'e2e-inactive@test.cachu';
-const EMAIL_CUSTOMER = 'e2e-customer@test.cachu';
-const EMAIL_DRIVER   = 'e2e-driver@test.cachu';
-const EMAIL_DRIVER2  = 'e2e-driver2@test.cachu';
+const EMAIL_ADMIN     = 'e2e-admin@test.cachu';
+const EMAIL_PLANCHA   = 'e2e-plancha@test.cachu';
+const EMAIL_INACTIVE  = 'e2e-inactive@test.cachu';
+const EMAIL_CUSTOMER  = 'e2e-customer@test.cachu';
+const EMAIL_DRIVER    = 'e2e-driver@test.cachu';
+const EMAIL_DRIVER2   = 'e2e-driver2@test.cachu';
 const EMAIL_CUSTOMER2 = 'e2e-customer2@test.cachu';
+/** User with no loyalty_accounts entry — triggers loyalty_account_not_found in finalize */
+const EMAIL_NOLOYALTY = 'e2e-noloyalty@test.cachu';
 const TEST_PASSWORD  = 'E2eTestPass123!';
 const STATE_PATH     = path.join(__dirname, '.auth', 'state.json');
 
@@ -167,14 +175,15 @@ export default async function globalSetup(_: FullConfig) {
   console.log('\n🔧 E2E global setup: creating test accounts and fixtures...');
 
   // ── 1. Auth users ──────────────────────────────────────────────────────────
-  const [adminUserId, planchaUserId, inactiveUserId, customerUserId, driverUserId, driver2UserId, customer2UserId] = await Promise.all([
-    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_ADMIN,     TEST_PASSWORD),
-    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_PLANCHA,   TEST_PASSWORD),
-    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_INACTIVE,  TEST_PASSWORD),
-    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_CUSTOMER,  TEST_PASSWORD),
-    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_DRIVER,    TEST_PASSWORD),
-    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_DRIVER2,   TEST_PASSWORD),
-    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_CUSTOMER2, TEST_PASSWORD),
+  const [adminUserId, planchaUserId, inactiveUserId, customerUserId, driverUserId, driver2UserId, customer2UserId, noLoyaltyUserId] = await Promise.all([
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_ADMIN,      TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_PLANCHA,    TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_INACTIVE,   TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_CUSTOMER,   TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_DRIVER,     TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_DRIVER2,    TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_CUSTOMER2,  TEST_PASSWORD),
+    createOrGetUser(supabaseUrl, serviceRoleKey, EMAIL_NOLOYALTY,  TEST_PASSWORD),
   ]);
 
   // ── 2. Staff roles (delete-first for idempotency) ─────────────────────────
@@ -186,6 +195,10 @@ export default async function globalSetup(_: FullConfig) {
     restInsert(supabaseUrl, serviceRoleKey, 'staff_roles', { user_id: driverUserId,   role: 'DRIVER',  is_active: true  }),
     restInsert(supabaseUrl, serviceRoleKey, 'staff_roles', { user_id: driver2UserId,  role: 'DRIVER',  is_active: true  }),
   ]);
+
+  // noLoyaltyUser must NOT have a loyalty_accounts entry — delete any that exist.
+  // (No staff_roles entry needed either.)
+  await restDel(supabaseUrl, serviceRoleKey, 'loyalty_accounts', `user_id=eq.${noLoyaltyUserId}`);
 
   // ── 3. Loyalty accounts for customer and customer2 ────────────────────────
   await restDel(supabaseUrl, serviceRoleKey, 'loyalty_accounts', `user_id=eq.${customerUserId}`);
@@ -211,7 +224,7 @@ export default async function globalSetup(_: FullConfig) {
   // order_numbers 9001/9002/9003/9004 are reserved for E2E tests
   // Clean up driver_locations first (avoids rate-limit 409 on repeated runs)
   await restDel(supabaseUrl, serviceRoleKey, 'driver_locations', `driver_id=in.(${driverUserId},${driver2UserId})`);
-  await restDel(supabaseUrl, serviceRoleKey, 'orders', 'order_number=in.(9001,9002,9003,9004)');
+  await restDel(supabaseUrl, serviceRoleKey, 'orders', 'order_number=in.(9001,9002,9003,9004,9005,9006,9007)');
 
   // Unpaid order (10 000 cts = 1 loyalty point earned after payment)
   const unpaidOrder = await restInsert(supabaseUrl, serviceRoleKey, 'orders', {
@@ -282,6 +295,42 @@ export default async function globalSetup(_: FullConfig) {
   });
   const testDelivery2OrderId = deliveryOrder2.id as number;
 
+  // Order 9005: noLoyaltyUserId is a real auth user with no loyalty_accounts entry.
+  // finalize_customer_purchase will return {ok:false, reason:'loyalty_account_not_found'},
+  // causing process_staff_payment to RAISE EXCEPTION and roll back the whole transaction.
+  const noLoyaltyOrder = await restInsert(supabaseUrl, serviceRoleKey, 'orders', {
+    order_number:   9005,
+    type:           'DINEIN',
+    customer_name:  'E2E No Loyalty',
+    total_cents:    5000,
+    subtotal_cents: 5000,
+    customer_id:    noLoyaltyUserId,
+    payment_status: 'PENDIENTE',
+  });
+  const testNoLoyaltyOrderId = noLoyaltyOrder.id as number;
+
+  // Order 9006: anonymous (customer_id IS NULL) — finalize returns no_customer_id, payment commits.
+  const anonOrder = await restInsert(supabaseUrl, serviceRoleKey, 'orders', {
+    order_number:   9006,
+    type:           'DINEIN',
+    customer_name:  'E2E Anonymous',
+    total_cents:    5000,
+    subtotal_cents: 5000,
+    payment_status: 'PENDIENTE',
+  });
+  const testAnonOrderId = anonOrder.id as number;
+
+  // Order 9007: fresh unpaid order for concurrent payment test.
+  const concurrentOrder = await restInsert(supabaseUrl, serviceRoleKey, 'orders', {
+    order_number:   9007,
+    type:           'DINEIN',
+    customer_name:  'E2E Concurrent',
+    total_cents:    5000,
+    subtotal_cents: 5000,
+    payment_status: 'PENDIENTE',
+  });
+  const testConcurrentOrderId = concurrentOrder.id as number;
+
   // ── 5. Sign in users ────────────────────────────────────────────────────────
   const [adminToken, planchaToken, inactiveToken, customerToken, driverToken, driver2Token, customer2Token] = await Promise.all([
     signIn(supabaseUrl, anonKey, EMAIL_ADMIN,     TEST_PASSWORD),
@@ -315,8 +364,11 @@ export default async function globalSetup(_: FullConfig) {
     testPaidOrderId,
     testDeliveryOrderId,
     testDelivery2OrderId,
+    testNoLoyaltyOrderId,
+    testAnonOrderId,
+    testConcurrentOrderId,
   };
   fs.writeFileSync(STATE_PATH, JSON.stringify(state, null, 2));
 
-  console.log(`✅ E2E fixtures ready — unpaid=${testUnpaidOrderId}, paid=${testPaidOrderId}, delivery=${testDeliveryOrderId}, delivery2=${testDelivery2OrderId}\n`);
+  console.log(`✅ E2E fixtures ready — unpaid=${testUnpaidOrderId}, paid=${testPaidOrderId}, delivery=${testDeliveryOrderId}, delivery2=${testDelivery2OrderId}, noLoyalty=${testNoLoyaltyOrderId}, anon=${testAnonOrderId}, concurrent=${testConcurrentOrderId}\n`);
 }

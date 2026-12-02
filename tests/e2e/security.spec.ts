@@ -219,3 +219,92 @@ test('deactivated staff member gets 403 with valid JWT', async ({ request }) => 
   });
   expect(res.status()).toBe(403);
 });
+
+// ── Atomicity: finalization failure, rollback, anonymous orders, concurrency ──
+
+test('finalization failure rolls back payment atomically', async ({ request }) => {
+  test.skip(!auth, 'Auth state not available — start local Supabase and re-run');
+
+  // testNoLoyaltyOrderId has customer_id pointing to a UUID with no loyalty_accounts.
+  // finalize_customer_purchase returns ok:false (loyalty_account_not_found),
+  // process_staff_payment raises an exception, rolling back the whole transaction.
+  const res = await request.post('/api/payments', {
+    headers: { Authorization: `Bearer ${auth!.adminToken}` },
+    data: {
+      order_id:     auth!.testNoLoyaltyOrderId,
+      amount_cents: 5000,
+      method:       'cash',
+    },
+  });
+
+  // The RPC exception propagates as a 500
+  expect(res.status()).toBe(500);
+
+  // Order must still be in pre-payment state (rollback verified)
+  const orders = await restQuery(
+    auth!.supabaseUrl, auth!.serviceRoleKey,
+    'orders', `id=eq.${auth!.testNoLoyaltyOrderId}&select=payment_status`
+  );
+  expect(orders[0].payment_status).toBe('PENDIENTE');
+
+  // No payment record must have been created (rollback verified)
+  const payments = await restQuery(
+    auth!.supabaseUrl, auth!.serviceRoleKey,
+    'payments', `order_id=eq.${auth!.testNoLoyaltyOrderId}`
+  );
+  expect(payments.length).toBe(0);
+});
+
+test('anonymous order: payment commits without history or points', async ({ request }) => {
+  test.skip(!auth, 'Auth state not available — start local Supabase and re-run');
+
+  // testAnonOrderId has customer_id IS NULL.
+  // finalize_customer_purchase returns {ok:true, reason:'no_customer_id'} — no rollback.
+  const res = await request.post('/api/payments', {
+    headers: { Authorization: `Bearer ${auth!.adminToken}` },
+    data: {
+      order_id:     auth!.testAnonOrderId,
+      amount_cents: 5000,
+      method:       'cash',
+    },
+  });
+
+  expect(res.status()).toBe(200);
+  const body = await res.json();
+  expect(body.ok).toBe(true);
+  expect(typeof body.payment_id).toBe('number');
+
+  // No customer_order_history row for this anonymous order
+  const history = await restQuery(
+    auth!.supabaseUrl, auth!.serviceRoleKey,
+    'customer_order_history', `original_order_id=eq.${auth!.testAnonOrderId}`
+  );
+  expect(history.length).toBe(0);
+});
+
+test('concurrent payment for same order: FOR UPDATE serializes, only one succeeds', async ({ request }) => {
+  test.skip(!auth, 'Auth state not available — start local Supabase and re-run');
+
+  // testConcurrentOrderId is a fresh unpaid anonymous order.
+  // Both requests fire simultaneously; the DB FOR UPDATE lock serializes them.
+  // Expected result: exactly one 200 and one 409 (already_paid).
+  const makeReq = () => request.post('/api/payments', {
+    headers: { Authorization: `Bearer ${auth!.adminToken}` },
+    data: {
+      order_id:     auth!.testConcurrentOrderId,
+      amount_cents: 5000,
+      method:       'cash',
+    },
+  });
+
+  const [res1, res2] = await Promise.all([makeReq(), makeReq()]);
+  const statuses = [res1.status(), res2.status()].sort((a, b) => a - b);
+  expect(statuses).toEqual([200, 409]);
+
+  // Exactly one payment record must exist
+  const payments = await restQuery(
+    auth!.supabaseUrl, auth!.serviceRoleKey,
+    'payments', `order_id=eq.${auth!.testConcurrentOrderId}`
+  );
+  expect(payments.length).toBe(1);
+});
