@@ -107,19 +107,22 @@ git push origin main
 # Verificar primero qué se va a aplicar:
 npx supabase db push --linked --dry-run
 
-# Migraciones esperadas (5):
+# Migraciones esperadas (9):
+# 20260122000000_add_order_items_notes_compat.sql   ← compat local, no-op en producción (IF NOT EXISTS)
+# 20260122100000_create_order_with_items.sql         ← CREATE OR REPLACE, no-op si ya existe idéntica
 # 20261130100000_add_staff_roles.sql
 # 20261130110000_process_staff_payment.sql
 # 20261130120000_rls_policies.sql
 # 20270101000000_add_driver_role.sql
 # 20270103000000_driver_locations.sql
 # 20270104000000_upsert_driver_location_rpc.sql
+# 20270105000000_atomic_location_cleanup_triggers.sql
 
 # Aplicar (irreversible sin restore):
 npx supabase db push --linked
 ```
 
-Verificar que las 6 migraciones se aplicaron sin errores en la consola de Supabase → SQL Editor.
+Verificar que las 9 migraciones se aplicaron sin errores en la consola de Supabase → SQL Editor.
 
 ---
 
@@ -242,11 +245,16 @@ A completar manualmente después del deploy. Ver procedimiento en sección 9.
 
 ## Migraciones pendientes (resumen)
 
-| Archivo | Corte | Descripción |
-|---|---|---|
-| `20261130100000_add_staff_roles.sql` | 7A | Enum `app_role`, tabla `staff_roles` |
-| `20261130110000_process_staff_payment.sql` | 7A | RPC `process_staff_payment` (atómica) |
-| `20261130120000_rls_policies.sql` | 7B | RLS en 7 tablas |
-| `20270101000000_add_driver_role.sql` | 7C | Valor `DRIVER` en enum, `driver_id` en orders |
-| `20270103000000_driver_locations.sql` | 7F | Tabla `driver_locations`, RLS, Realtime |
-| `20270104000000_upsert_driver_location_rpc.sql` | 7G | RPC `upsert_driver_location` (atómica) |
+| Archivo | Corte | Descripción | Seguridad |
+|---|---|---|---|
+| `20260122000000_add_order_items_notes_compat.sql` | pre-V2 | `ALTER TABLE order_items ADD COLUMN IF NOT EXISTS notes text` | Idempotente — no-op si columna ya existe |
+| `20260122100000_create_order_with_items.sql` | pre-V2 | `CREATE OR REPLACE FUNCTION create_order_with_items(...)` — firma y body idénticos a producción; solo `service_role` tiene EXECUTE | Idempotente — no-op si función ya existe con misma firma; no cambia permisos |
+| `20261130100000_add_staff_roles.sql` | 7A | Enum `app_role`, tabla `staff_roles` | — |
+| `20261130110000_process_staff_payment.sql` | 7A | RPC `process_staff_payment` (atómica) | — |
+| `20261130120000_rls_policies.sql` | 7B | RLS en 7 tablas | — |
+| `20270101000000_add_driver_role.sql` | 7C | Valor `DRIVER` en enum, `driver_id` en orders | — |
+| `20270103000000_driver_locations.sql` | 7F | Tabla `driver_locations`, RLS, Realtime | — |
+| `20270104000000_upsert_driver_location_rpc.sql` | 7G | RPC `upsert_driver_location` (atómica) | — |
+| `20270105000000_atomic_location_cleanup_triggers.sql` | 7G R1 | Triggers AFTER UPDATE para borrado atómico de `driver_locations` (privacidad) | — |
+
+**Nota sobre las dos migraciones pre-V2:** estaban en el repo pero no rastreadas en producción. El dry-run las detecta. Ambas son idempotentes: `IF NOT EXISTS` y `CREATE OR REPLACE` garantizan que no alteran datos ni permisos si la función/columna ya existe en producción.
