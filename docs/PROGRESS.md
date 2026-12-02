@@ -1,7 +1,7 @@
 # CACHUBURGER — Cortes Progress Tracker
 
 **Branch:** `feature/v2-security-hardening`
-**Last updated:** 2026-12-01 (Corte 7D)
+**Last updated:** 2026-12-01 (Corte 7F)
 
 ---
 
@@ -13,9 +13,9 @@
 | 7A | Staff auth hardening: `staff_roles` table, `getStaffContext`, auth on `/api/payments`, cron guard | Done | 2026-12-01 |
 | 7B | Migration fixes: `create_order_with_items` RPC return type, `payment_status` enum sync, E2E suite | Done | 2026-12-01 |
 | 7C | 4-mode separation: middleware route isolation, driver routes + API, manifests per mode | Done | 2026-12-01 |
-| 7D | Documentation: Vercel 4-project setup guide (`VERCEL_SETUP.md`), progress tracker (`PROGRESS.md`) | In Progress | 2026-12-01 |
-| 7E | Vercel project creation: `cachuburger-staff` live deploy, env vars, staging validation | Pending | — |
-| 7F | Remaining project deploys: `cachuburger-clientes`, `cachuburger-kiosco`, `cachuburger-repartidor` | Pending | — |
+| 7D | Documentation: Vercel 4-project setup guide (`VERCEL_SETUP.md`), progress tracker (`PROGRESS.md`) | Done | 2026-12-01 |
+| 7E | Driver panel: assign-driver API, AssignDriverModal in caja, Maps button, driver history page | Done | 2026-12-01 |
+| 7F | GPS tracking: `driver_locations` table, POST location API, customer Leaflet map, Realtime + polling | Done | 2026-12-01 |
 
 ---
 
@@ -65,30 +65,37 @@ Key deliverables:
 - 41 tests passing (27 unit + 8 E2E + prior suite)
 
 ### Corte 7D — Documentation
-**In Progress** — 2026-12-01
+**Completed** — 2026-12-01
 
 Key deliverables:
 - `docs/VERCEL_SETUP.md` — 4-project setup guide with env vars, allowed routes per mode, migration requirements, OSM attribution note
 - `docs/PROGRESS.md` — this file
+- `docs/CORTE_7D_REPORT.md` — corte report
 
-### Corte 7E — cachuburger-staff Live Deploy
-**Pending**
+### Corte 7E — Driver Panel Completo
+**Completed** — 2026-12-01
 
-Planned:
-- Create `cachuburger-staff` Vercel project
-- Set env vars: `APP_MODE=staff`, `NEXT_PUBLIC_APP_MODE=staff`, Supabase keys, `CRON_SECRET`
-- Apply all pending migrations via `npx supabase db push --linked`
-- Validate staff login, kitchen routes, and payments flow in staging
+Key deliverables:
+- `src/app/api/staff/drivers/route.ts` — `GET /api/staff/drivers` (ADMIN/CAJA)
+- `src/app/api/orders/[id]/assign-driver/route.ts` — `PATCH` assign/unassign driver (ADMIN/CAJA)
+- `src/app/api/driver/history/route.ts` — `GET /api/driver/history` (DRIVER/ADMIN, 30-day)
+- `src/components/staff/AssignDriverModal.tsx` — assignment modal in caja
+- `src/app/driver/history/page.tsx` — driver delivery history page with logout
+- Ownership enforcement in `PATCH /api/driver/orders/[id]/status` (DRIVER scoped to own orders)
+- `docs/CORTE_7E_REPORT.md` — corte report
 
-### Corte 7F — Remaining Project Deploys
-**Pending**
+### Corte 7F — GPS Tracking en Tiempo Real
+**Completed** — 2026-12-01
 
-Planned:
-- Create `cachuburger-clientes`, `cachuburger-kiosco`, `cachuburger-repartidor` Vercel projects
-- Set env vars per `docs/VERCEL_SETUP.md`
-- Validate route isolation per project (unauthorized routes return 404)
-- Validate PWA install flow for each project
-- Migrate customer traffic from legacy `cachu-project` deployments
+Key deliverables:
+- `supabase/migrations/20270103000000_driver_locations.sql` — `driver_locations` table, RLS, Realtime
+- `src/app/api/driver/locations/route.ts` — `POST /api/driver/locations` (upsert, rate-limit 5s)
+- `src/app/api/customer/orders/[id]/tracking/route.ts` — `GET` tracking for authenticated customer
+- `src/app/api/customer/current-delivery/route.ts` — `GET` active EN_REPARTO delivery for customer
+- `src/components/driver/TrackingMap.tsx` — Leaflet map, local icons, OSM attribution, stale warning
+- `src/app/cliente/seguimiento/[orderId]/page.tsx` — customer tracking page (Realtime + 15s polling)
+- GPS state in `src/app/driver/orders/page.tsx` (watchPosition, consent prompt, indicators)
+- `docs/CORTE_7F_REPORT.md` — corte report
 
 ---
 
@@ -100,3 +107,4 @@ Planned:
 | `20261130110000_process_staff_payment.sql` | 7A | `process_staff_payment` RPC |
 | `20261130120000_rls_policies.sql` | 7B | RLS policies |
 | `20270101000000_add_driver_role.sql` | 7C | `DRIVER` role, `driver_id` on orders |
+| `20270103000000_driver_locations.sql` | 7F | `driver_locations` table, RLS, Realtime publication |
