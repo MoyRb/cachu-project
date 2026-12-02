@@ -198,7 +198,7 @@ export default function ClientePage() {
 
         {/* Acciones */}
         <Link
-          href="/kiosco"
+          href="/cliente/pedido"
           className="inline-flex w-full items-center justify-center rounded-full bg-cta px-6 py-4 text-lg font-semibold text-on-primary shadow-sm hover:bg-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cta/60"
         >
           Hacer pedido

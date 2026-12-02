@@ -144,10 +144,10 @@ export default function ClienteLoginPage() {
           </p>
           <p>
             <Link
-              href="/kiosco"
+              href="/cliente/pedido"
               className="font-semibold text-ink hover:underline"
             >
-              ← Volver al kiosco
+              ← Hacer pedido sin cuenta
             </Link>
           </p>
         </div>
