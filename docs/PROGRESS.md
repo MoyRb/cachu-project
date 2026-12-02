@@ -1,7 +1,7 @@
 # CACHUBURGER — Cortes Progress Tracker
 
 **Branch:** `feature/v2-security-hardening`
-**Last updated:** 2026-12-01 (Corte 7F)
+**Last updated:** 2026-12-01 (Corte 7G)
 
 ---
 
@@ -16,6 +16,7 @@
 | 7D | Documentation: Vercel 4-project setup guide (`VERCEL_SETUP.md`), progress tracker (`PROGRESS.md`) | Done | 2026-12-01 |
 | 7E | Driver panel: assign-driver API, AssignDriverModal in caja, Maps button, driver history page | Done | 2026-12-01 |
 | 7F | GPS tracking: `driver_locations` table, POST location API, customer Leaflet map, Realtime + polling | Done | 2026-12-01 |
+| 7G | Validación final: lint limpio, driver email persistente en Caja, GPS atómico (RPC), auditoría de seguridad, RELEASE_CHECKLIST | Done | 2026-12-01 |
 
 ---
 
@@ -97,6 +98,16 @@ Key deliverables:
 - GPS state in `src/app/driver/orders/page.tsx` (watchPosition, consent prompt, indicators)
 - `docs/CORTE_7F_REPORT.md` — corte report
 
+### Corte 7G — Validación Final
+**Completed** — 2026-12-01 · Final: 62 Vitest + 30 Playwright (0 failures) · lint: 0 errors 0 warnings · tsc: 0 errors · build: PASS · GO ✅
+
+Key deliverables:
+- Lint limpio: 0 errores, 0 advertencias (12 warnings previos corregidos; ESLint config actualizado con `argsIgnorePattern: "^_"`)
+- Driver email persistente en Caja: `GET /api/orders/today` ahora incluye `driver_id` y `driver_email` por pedido (batch fetch via `auth.admin.getUserById`)
+- GPS atómico: `supabase/migrations/20270104000000_upsert_driver_location_rpc.sql` — RPC `upsert_driver_location` con `FOR UPDATE` row lock; `src/app/api/driver/locations/route.ts` actualizado para usar RPC
+- Auditoría de seguridad: 0 credenciales en git, RLS correcto en 8 tablas, todas las rutas API con auth enforcement verificado
+- `docs/RELEASE_CHECKLIST.md` — procedimiento completo de deploy, migraciones, rotación de credenciales, creación de primer ADMIN y cuenta de Juan como DRIVER, retiro de deployments legacy, procedimiento de rollback
+
 ---
 
 ## Pending Migrations (not yet applied to production)
@@ -108,3 +119,4 @@ Key deliverables:
 | `20261130120000_rls_policies.sql` | 7B | RLS policies |
 | `20270101000000_add_driver_role.sql` | 7C | `DRIVER` role, `driver_id` on orders |
 | `20270103000000_driver_locations.sql` | 7F | `driver_locations` table, RLS, Realtime publication |
+| `20270104000000_upsert_driver_location_rpc.sql` | 7G | `upsert_driver_location` RPC (atomic rate-limit + upsert) |
