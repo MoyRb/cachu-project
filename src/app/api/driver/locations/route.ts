@@ -52,30 +52,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return jsonError('Forbidden', 403);
     }
 
-    // Rate-limit check: reject if last update was < 5 seconds ago
-    const { data: existing } = await supabase
-      .from('driver_locations')
-      .select('updated_at')
-      .eq('order_id', order_id)
-      .maybeSingle();
+    // Atomic rate-limit check + upsert via RPC (uses FOR UPDATE to serialize concurrent callers)
+    const { data: rpcResult, error: rpcError } = await supabase.rpc('upsert_driver_location', {
+      p_driver_id: auth.userId,
+      p_order_id: order_id,
+      p_lat: lat,
+      p_lng: lng,
+    });
 
-    if (existing && existing.updated_at) {
-      const elapsed = Date.now() - new Date(existing.updated_at).getTime();
-      if (elapsed < 5000) {
-        return jsonError('Too soon', 409);
-      }
+    if (rpcError) {
+      throw new Error(rpcError.message);
     }
 
-    // Upsert location
-    const { error: upsertError } = await supabase
-      .from('driver_locations')
-      .upsert(
-        { driver_id: auth.userId, order_id, lat, lng, updated_at: new Date().toISOString() },
-        { onConflict: 'order_id' }
-      );
-
-    if (upsertError) {
-      throw new Error(upsertError.message);
+    if (rpcResult && (rpcResult as { ok: boolean; reason?: string }).ok === false) {
+      return jsonError('Too soon', 409);
     }
 
     return NextResponse.json({ ok: true });
