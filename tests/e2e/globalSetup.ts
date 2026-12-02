@@ -216,6 +216,8 @@ export default async function globalSetup(_config: FullConfig) {
 
   // ── 4. Test orders (clean up previous runs first) ─────────────────────────
   // order_numbers 9001/9002/9003/9004 are reserved for E2E tests
+  // Clean up driver_locations first (avoids rate-limit 409 on repeated runs)
+  await restDel(supabaseUrl, serviceRoleKey, 'driver_locations', `driver_id=in.(${driverUserId},${driver2UserId})`);
   await restDel(supabaseUrl, serviceRoleKey, 'orders', 'order_number=in.(9001,9002,9003,9004)');
 
   // Unpaid order (10 000 cts = 1 loyalty point earned after payment)
