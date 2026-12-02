@@ -34,6 +34,8 @@ export function isAllowedForMode(pathname: string, mode: AppMode): boolean {
         pathname.startsWith('/cliente') ||
         pathname === '/staff/login' ||          // shared auth page
         pathname.startsWith('/api/orders') ||   // place / view own orders
+        pathname.startsWith('/api/customer') || // register, me, history, tracking, current-delivery
+        pathname === '/api/products' ||         // product catalog for ordering flow
         pathname.startsWith('/api/auth')        // Supabase auth callbacks
       );
 
@@ -42,7 +44,8 @@ export function isAllowedForMode(pathname: string, mode: AppMode): boolean {
         pathname === '/' ||
         pathname.startsWith('/kiosco') ||
         pathname.startsWith('/api/orders') ||   // place orders
-        pathname.startsWith('/api/kiosk')       // kiosk-specific endpoints
+        pathname.startsWith('/api/kiosk') ||    // kiosk-specific endpoints
+        pathname === '/api/products'            // product catalog for menu display
       );
 
     case 'staff':
