@@ -73,11 +73,9 @@ export async function PATCH(
       throw new Error(updateError.message);
     }
 
-    // On driver_id change (including unassign to null), delete driver_locations
-    const { error: delError } = await supabase.from('driver_locations').delete().eq('order_id', orderId);
-    if (delError) {
-      console.error('Failed to delete driver_locations on reassign:', delError.message);
-    }
+    // Belt-and-suspenders: also delete via API in case the trigger hasn't fired yet
+    // (the DB trigger trg_orders_driver_id_changed guarantees atomicity).
+    await supabase.from('driver_locations').delete().eq('order_id', orderId);
 
     // Refetch updated order
     const { data: updated, error: refetchError } = await supabase
