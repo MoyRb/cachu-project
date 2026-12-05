@@ -17,6 +17,13 @@ const PAYMENT_STATUSES = ['AWAITING_PAYMENT', 'PAID', 'CANCELLED'] as const;
 const ITEM_STATIONS = ['PLANCHA', 'FREIDORA'] as const;
 const ITEM_STATUSES = ['EN_COLA', 'PENDIENTE', 'EN_PREPARACION', 'LISTO'] as const;
 
+const SERVER_CUSTOMIZATION_RULES: Record<string, number> = {
+  'Torta Sencilla': 1,
+  'Torta Combinada': 2,
+  'Torta con 3 ingredientes': 3,
+  'Torta con 4 ingredientes': 4,
+};
+
 type ItemStatus = (typeof ITEM_STATUSES)[number];
 
 interface OrderItemInput {
@@ -363,6 +370,27 @@ export async function POST(request: NextRequest) {
       }
       if (item.status && !ITEM_STATUSES.includes(item.status)) {
         return jsonError('Invalid item status');
+      }
+    }
+
+    // Validate ingredient counts for CUSTOMER and KIOSK requests (not STAFF — caja uses free-form notes).
+    if (!isStaffRequest) {
+      for (const item of rpcItems) {
+        const requiredCount = SERVER_CUSTOMIZATION_RULES[item.name_snapshot];
+        if (requiredCount !== undefined) {
+          const notes = item.notes ?? '';
+          const ingredientsPart = notes.split('| Nota:')[0];
+          const ingredients = ingredientsPart
+            .replace(/^Ingredientes:\s*/u, '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter((s) => s.length > 0);
+          if (ingredients.length !== requiredCount) {
+            return jsonError(
+              `"${item.name_snapshot}" requiere exactamente ${requiredCount} ingrediente(s).`
+            );
+          }
+        }
       }
     }
 

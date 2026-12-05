@@ -153,6 +153,7 @@ const PRODUCT_CUSTOMIZATION_RULES: Record<string, IngredientCustomizationRule> =
   "Torta Sencilla": { requiredCount: 1 },
   "Torta Combinada": { requiredCount: 2 },
   "Torta con 3 ingredientes": { requiredCount: 3 },
+  "Torta con 4 ingredientes": { requiredCount: 4 },
 };
 
 const getIngredientCustomizationRule = (
