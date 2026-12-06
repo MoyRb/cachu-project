@@ -3,6 +3,12 @@ import type { MetadataRoute } from "next";
 type AppMode = "customer" | "kiosk" | "staff" | "driver";
 const mode = (process.env.NEXT_PUBLIC_APP_MODE ?? "customer") as AppMode;
 
+const ICONS: MetadataRoute.Manifest["icons"] = [
+  { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+  { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+  { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+];
+
 const MANIFESTS: Record<AppMode, MetadataRoute.Manifest> = {
   customer: {
     name: "CACHUBURGER",
@@ -12,7 +18,7 @@ const MANIFESTS: Record<AppMode, MetadataRoute.Manifest> = {
     display: "standalone",
     theme_color: "#111111",
     background_color: "#111111",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: ICONS,
   },
   kiosk: {
     name: "CACHUBURGER Kiosco",
@@ -22,7 +28,7 @@ const MANIFESTS: Record<AppMode, MetadataRoute.Manifest> = {
     display: "fullscreen",
     theme_color: "#111111",
     background_color: "#111111",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: ICONS,
   },
   staff: {
     name: "CACHUBURGER Staff",
@@ -32,7 +38,7 @@ const MANIFESTS: Record<AppMode, MetadataRoute.Manifest> = {
     display: "standalone",
     theme_color: "#1a1a2e",
     background_color: "#111111",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: ICONS,
   },
   driver: {
     name: "CACHUBURGER Driver",
@@ -42,7 +48,7 @@ const MANIFESTS: Record<AppMode, MetadataRoute.Manifest> = {
     display: "standalone",
     theme_color: "#0d4f3c",
     background_color: "#111111",
-    icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: ICONS,
   },
 };
 

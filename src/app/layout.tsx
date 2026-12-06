@@ -6,6 +6,11 @@ export const metadata: Metadata = {
   title: "CACHUBURGER",
   description: "CACHUBURGER — pedidos en línea",
   applicationName: "CACHUBURGER",
+  icons: {
+    icon: "/icons/icon-192.png",
+    shortcut: "/icons/favicon.ico",
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export default function RootLayout({

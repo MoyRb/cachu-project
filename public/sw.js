@@ -1,5 +1,5 @@
-const CACHE_NAME = "cachu-static-v1";
-const STATIC_PATHS = ["/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "cachu-static-v2";
+const STATIC_PATHS = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
