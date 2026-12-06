@@ -478,7 +478,10 @@ export async function POST(request: NextRequest) {
       items: rpcItems,
       notes: notes ?? null,
       delivery_fee_cents: deliveryFee,
-      total_cents: total
+      total_cents: total,
+      customer_name: customer_name ?? null,
+      customer_phone: customer_phone ?? null,
+      address_json: address_json ?? null,
     });
 
     const { error: ticketError } = await supabase

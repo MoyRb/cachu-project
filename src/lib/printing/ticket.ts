@@ -8,6 +8,16 @@ export interface TicketItem {
   notes?: string | null;
 }
 
+interface AddressJson {
+  street?: string | null;
+  neighborhood?: string | null;
+  references?: string | null;
+}
+
+function isAddressJson(value: unknown): value is AddressJson {
+  return typeof value === 'object' && value !== null;
+}
+
 export interface TicketOrder {
   order_number: number;
   type: TicketOrderType;
@@ -17,6 +27,9 @@ export interface TicketOrder {
   notes?: string | null;
   delivery_fee_cents?: number | null;
   total_cents?: number | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  address_json?: unknown | null;
 }
 
 const typeLabels: Record<TicketOrderType, string> = {
@@ -46,9 +59,42 @@ export function buildTicketText(order: TicketOrder): string {
     `Tipo: ${typeLabels[order.type]}`,
     `Estado: ${order.status}`,
     `Creado: ${order.created_at ? new Date(order.created_at).toLocaleString('es-CL') : '--'}`,
-    '',
-    'Items'
   ];
+
+  if (order.type === 'DELIVERY') {
+    const addr = isAddressJson(order.address_json) ? order.address_json : null;
+    lines.push('');
+    lines.push('Datos de entrega');
+    if (order.customer_name?.trim()) {
+      lines.push(`Nombre: ${order.customer_name.trim()}`);
+    }
+    if (order.customer_phone?.trim()) {
+      lines.push(`Teléfono: ${order.customer_phone.trim()}`);
+    }
+    const street = addr?.street?.trim();
+    const neighborhood = addr?.neighborhood?.trim();
+    if (street && neighborhood) {
+      lines.push(`Dirección: ${street}, Col. ${neighborhood}`);
+    } else if (street) {
+      lines.push(`Dirección: ${street}`);
+    } else if (neighborhood) {
+      lines.push(`Colonia: ${neighborhood}`);
+    }
+    if (addr?.references?.trim()) {
+      lines.push(`Referencias: ${addr.references.trim()}`);
+    }
+  } else if (order.type === 'TAKEOUT') {
+    const hasName = Boolean(order.customer_name?.trim());
+    const hasPhone = Boolean(order.customer_phone?.trim());
+    if (hasName || hasPhone) {
+      lines.push('');
+      if (hasName) lines.push(`Cliente: ${order.customer_name!.trim()}`);
+      if (hasPhone) lines.push(`Teléfono: ${order.customer_phone!.trim()}`);
+    }
+  }
+
+  lines.push('');
+  lines.push('Items');
 
   for (const item of order.items) {
     lines.push(`- ${item.name_snapshot}`);

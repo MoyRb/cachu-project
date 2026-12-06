@@ -60,6 +60,100 @@ describe('PATCH /api/order-items/[id] — rejects x-role', () => {
   });
 });
 
+describe('GET /api/orders/[id]/ticket — CAJA access', () => {
+  it('allows CAJA role to fetch a ticket', async () => {
+    vi.mocked(getStaffContext).mockResolvedValue({ role: 'CAJA', userId: 'u1' });
+    const mockSupabase = makeMockSupabaseAdmin();
+
+    const orderChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({
+        data: {
+          order_number: 42, type: 'TAKEOUT', status: 'RECIBIDO',
+          created_at: new Date().toISOString(), notes: null,
+          delivery_fee_cents: 0, total_cents: 8900,
+          customer_name: 'Test', customer_phone: '5550000000', address_json: null,
+        },
+        error: null,
+      }),
+    };
+    const itemsChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockResolvedValue({
+        data: [{ name_snapshot: 'Hamburguesa', qty: 1, station: 'PLANCHA', price_cents_snapshot: 8900, notes: null }],
+        error: null,
+      }),
+    };
+    (mockSupabase.from as ReturnType<typeof vi.fn>)
+      .mockReturnValueOnce(orderChain)
+      .mockReturnValueOnce(itemsChain);
+    vi.mocked(getSupabaseAdmin).mockReturnValue(mockSupabase as never);
+
+    const { GET } = await import('@/app/api/orders/[id]/ticket/route');
+    const req = new NextRequest('http://localhost/api/orders/42/ticket', {
+      headers: { authorization: 'Bearer valid-caja-token' },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: '42' }) });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { ticket_text: string };
+    expect(body.ticket_text).toContain('Pedido #042');
+    expect(body.ticket_text).toContain('Cliente: Test');
+  });
+
+  it('returns 403 when role is not allowed', async () => {
+    vi.mocked(getStaffContext).mockRejectedValue(new StaffAuthError(403, 'Forbidden'));
+    const { GET } = await import('@/app/api/orders/[id]/ticket/route');
+    const req = new NextRequest('http://localhost/api/orders/1/ticket', {
+      headers: { authorization: 'Bearer driver-token' },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: '1' }) });
+    expect(res.status).toBe(403);
+  });
+
+  it('PLANCHA role receives ticket without personal data', async () => {
+    vi.mocked(getStaffContext).mockResolvedValue({ role: 'PLANCHA', userId: 'u2' });
+    const mockSupabase = makeMockSupabaseAdmin();
+
+    const orderChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({
+        data: {
+          order_number: 7, type: 'DELIVERY', status: 'RECIBIDO',
+          created_at: new Date().toISOString(), notes: null,
+          delivery_fee_cents: 2000, total_cents: 10900,
+          customer_name: 'Secreto', customer_phone: '5551111111',
+          address_json: { street: 'Calle Privada', neighborhood: 'Sur', references: null },
+        },
+        error: null,
+      }),
+    };
+    const itemsChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockResolvedValue({
+        data: [{ name_snapshot: 'Alitas BBQ', qty: 2, station: 'FREIDORA', price_cents_snapshot: 4450, notes: null }],
+        error: null,
+      }),
+    };
+    (mockSupabase.from as ReturnType<typeof vi.fn>)
+      .mockReturnValueOnce(orderChain)
+      .mockReturnValueOnce(itemsChain);
+    vi.mocked(getSupabaseAdmin).mockReturnValue(mockSupabase as never);
+
+    const { GET } = await import('@/app/api/orders/[id]/ticket/route');
+    const req = new NextRequest('http://localhost/api/orders/7/ticket', {
+      headers: { authorization: 'Bearer plancha-token' },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: '7' }) });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { ticket_text: string };
+    expect(body.ticket_text).not.toContain('Secreto');
+    expect(body.ticket_text).not.toContain('5551111111');
+    expect(body.ticket_text).not.toContain('Calle Privada');
+  });
+});
+
 describe('PATCH /api/orders/[id]/printed — kiosk access', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
