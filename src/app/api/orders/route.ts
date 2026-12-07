@@ -17,6 +17,7 @@ const PAYMENT_STATUSES = ['AWAITING_PAYMENT', 'PAID', 'CANCELLED'] as const;
 const ITEM_STATIONS = ['PLANCHA', 'FREIDORA'] as const;
 const ITEM_STATUSES = ['EN_COLA', 'PENDIENTE', 'EN_PREPARACION', 'LISTO'] as const;
 
+// SERVER_CUSTOMIZATION_RULES kept as fallback for products that pre-date migration 20270200000002.
 const SERVER_CUSTOMIZATION_RULES: Record<string, number> = {
   'Torta Sencilla': 1,
   'Torta Combinada': 2,
@@ -325,14 +326,14 @@ export async function POST(request: NextRequest) {
 
       const { data: dbProducts, error: productsError } = await supabase
         .from('products')
-        .select('id, name, price_cents, station, is_available')
+        .select('id, name, price_cents, station, is_available, customization_config')
         .in('id', productIds);
 
       if (productsError) {
         throw new Error(productsError.message);
       }
 
-      type DbProduct = { id: number; name: string; price_cents: number; station: string; is_available: boolean };
+      type DbProduct = { id: number; name: string; price_cents: number; station: string; is_available: boolean; customization_config: unknown };
       const productMap = new Map<number, DbProduct>(
         (dbProducts ?? []).map((p) => [p.id as number, p as unknown as DbProduct])
       );
@@ -347,6 +348,21 @@ export async function POST(request: NextRequest) {
         }
         if (!dbProduct.is_available) {
           return jsonError(`El producto "${dbProduct.name}" no está disponible.`);
+        }
+        // 409 if the cart has a stale price
+        if (item.price_cents_snapshot !== dbProduct.price_cents) {
+          return NextResponse.json(
+            {
+              error: 'catalog_changed',
+              changed: [{
+                product_id: item.product_id,
+                name: dbProduct.name,
+                old_price: item.price_cents_snapshot,
+                new_price: dbProduct.price_cents,
+              }],
+            },
+            { status: 409 }
+          );
         }
         // Override with server-authoritative values — browser cannot set the price.
         item.name_snapshot = dbProduct.name;
@@ -375,8 +391,35 @@ export async function POST(request: NextRequest) {
 
     // Validate ingredient counts for CUSTOMER and KIOSK requests (not STAFF — caja uses free-form notes).
     if (!isStaffRequest) {
+      // For CUSTOMER requests, dbProducts was already fetched above; for KIOSK we fetch now.
+      let customizationProductMap: Map<number, unknown> | null = null;
+      if (isKioskRequest) {
+        const kioskProductIds = rpcItems
+          .map((item) => item.product_id)
+          .filter((id): id is number => id !== null);
+        if (kioskProductIds.length > 0) {
+          const { data: kioskProducts } = await supabase
+            .from('products')
+            .select('id, name, customization_config')
+            .in('id', kioskProductIds);
+          if (kioskProducts) {
+            customizationProductMap = new Map(kioskProducts.map((p) => [p.id as number, p.customization_config]));
+          }
+        }
+      }
+
       for (const item of rpcItems) {
-        const requiredCount = SERVER_CUSTOMIZATION_RULES[item.name_snapshot];
+        // Determine required_count from DB config or fall back to hardcoded map.
+        let requiredCount: number | undefined;
+        const cfgRaw = item.product_id !== null
+          ? (customizationProductMap?.get(item.product_id) as { type?: string; required_count?: number } | null | undefined)
+          : null;
+        if (cfgRaw?.type === 'ingredient_pick' && typeof cfgRaw.required_count === 'number') {
+          requiredCount = cfgRaw.required_count;
+        } else {
+          requiredCount = SERVER_CUSTOMIZATION_RULES[item.name_snapshot];
+        }
+
         if (requiredCount !== undefined) {
           const notes = item.notes ?? '';
           const ingredientsPart = notes.split('| Nota:')[0];

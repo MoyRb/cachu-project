@@ -18,6 +18,12 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 type OrderType = "DINEIN" | "TAKEOUT" | "DELIVERY";
 type Station = "PLANCHA" | "FREIDORA";
 
+type CustomizationConfig =
+  | { type: "none" }
+  | { type: "sin_list"; options: string[] }
+  | { type: "ingredient_pick"; required_count: number; options: string[] }
+  | { type: "flavor_picker"; options: string[] };
+
 type Product = {
   id: number;
   name: string;
@@ -27,6 +33,7 @@ type Product = {
   is_available: boolean;
   image_url?: string | null;
   category?: { name?: string | null } | string | null;
+  customization_config?: CustomizationConfig | null;
 };
 
 type CartItem = {
@@ -157,8 +164,13 @@ const PRODUCT_CUSTOMIZATION_RULES: Record<string, IngredientCustomizationRule> =
 };
 
 const getIngredientCustomizationRule = (
-  productName: string,
-): IngredientCustomizationRule | null => PRODUCT_CUSTOMIZATION_RULES[productName] ?? null;
+  product: Product,
+): IngredientCustomizationRule | null => {
+  if (product.customization_config?.type === "ingredient_pick") {
+    return { requiredCount: product.customization_config.required_count };
+  }
+  return PRODUCT_CUSTOMIZATION_RULES[product.name] ?? null;
+};
 
 const buildIngredientNote = (ingredients: string[], note: string) => {
   const base = `Ingredientes: ${ingredients.join(", ")}`;
@@ -183,6 +195,8 @@ const parseIngredientNote = (notes: string) => {
 };
 
 const isAlitasProduct = (product: Product) => {
+  if (product.customization_config?.type === "flavor_picker") return true;
+
   const categoryName =
     typeof product.category === "string"
       ? product.category
@@ -495,7 +509,7 @@ export default function KioscoPage() {
     const targetItem =
       cartItems.find((cartItem) => cartItem.cartItemId === targetCartItemId) ?? item;
     const product = products.find((productItem) => productItem.id === item.productId) ?? null;
-    const rule = getIngredientCustomizationRule(targetItem.name);
+    const rule = getIngredientCustomizationRule(product ?? { id: 0, name: targetItem.name, price_cents: 0, station: 'PLANCHA' as Station, is_available: true });
     const parsed = parseIngredientNote(targetItem.notes);
 
     setItemCustomizerState({
@@ -644,7 +658,7 @@ export default function KioscoPage() {
   };
 
   const handleAddItem = (product: Product) => {
-    const ingredientRule = getIngredientCustomizationRule(product.name);
+    const ingredientRule = getIngredientCustomizationRule(product);
 
     if (ingredientRule) {
       openItemCustomizerForAdd(product, ingredientRule.requiredCount);
@@ -968,6 +982,23 @@ export default function KioscoPage() {
         }),
       });
       const payload = await response.json();
+      if (response.status === 409 && payload?.error === "catalog_changed") {
+        // Catalog was updated — refresh products and update cart prices
+        const refreshRes = await fetch("/api/products");
+        if (refreshRes.ok) {
+          const refreshData = await refreshRes.json() as { data?: Product[] };
+          const freshProducts: Product[] = refreshData.data ?? [];
+          setProducts(freshProducts);
+          setCartItems((prev) =>
+            prev.map((cartItem) => {
+              const fresh = freshProducts.find((p) => p.id === cartItem.productId);
+              return fresh ? { ...cartItem, priceCents: fresh.price_cents } : cartItem;
+            })
+          );
+        }
+        setSubmitError("El catálogo se actualizó. Revisa los precios antes de confirmar.");
+        return;
+      }
       if (!response.ok) {
         const errorMessage =
           typeof payload?.error === "string"

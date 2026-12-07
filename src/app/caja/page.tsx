@@ -142,7 +142,7 @@ const resolveRequestError = (data: unknown, err: unknown) =>
 
 export default function CajaPage() {
   const router = useRouter();
-  const { accessToken, isLoading: sessionLoading, isAuthenticated } = useCajaSession();
+  const { accessToken, role, isLoading: sessionLoading, isAuthenticated } = useCajaSession();
 
   useEffect(() => {
     if (!sessionLoading && !isAuthenticated) {
@@ -560,6 +560,11 @@ export default function CajaPage() {
             <Link href="/cocina" className={topBarPrimaryLink}>
               Cocina
             </Link>
+            {role === "ADMIN" && (
+              <Link href="/staff/productos" className={topBarPrimaryLink}>
+                Gestión de menú
+              </Link>
+            )}
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-2 p-1">
               <Button
                 size="md"
