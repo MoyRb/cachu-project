@@ -315,6 +315,8 @@ export async function POST(request: NextRequest) {
 
     // CUSTOMER REQUESTS: override name/price/station with server-authoritative DB values.
     // The browser must never be trusted to set the price of a product.
+    type DbProduct = { id: number; name: string; price_cents: number; station: string; is_available: boolean; customization_config: unknown };
+    let customerProductMap: Map<number, DbProduct> | null = null;
     if (isCustomerRequest) {
       const productIds = rpcItems
         .map((item) => item.product_id)
@@ -333,8 +335,7 @@ export async function POST(request: NextRequest) {
         throw new Error(productsError.message);
       }
 
-      type DbProduct = { id: number; name: string; price_cents: number; station: string; is_available: boolean; customization_config: unknown };
-      const productMap = new Map<number, DbProduct>(
+      customerProductMap = new Map<number, DbProduct>(
         (dbProducts ?? []).map((p) => [p.id as number, p as unknown as DbProduct])
       );
 
@@ -342,7 +343,7 @@ export async function POST(request: NextRequest) {
         if (item.product_id === null) {
           return jsonError('Todos los productos deben tener un ID válido.');
         }
-        const dbProduct = productMap.get(item.product_id);
+        const dbProduct = customerProductMap!.get(item.product_id);
         if (!dbProduct) {
           return jsonError(`Producto no encontrado: ${String(item.product_id)}`);
         }
@@ -391,9 +392,14 @@ export async function POST(request: NextRequest) {
 
     // Validate ingredient counts for CUSTOMER and KIOSK requests (not STAFF — caja uses free-form notes).
     if (!isStaffRequest) {
-      // For CUSTOMER requests, dbProducts was already fetched above; for KIOSK we fetch now.
+      // For CUSTOMER requests, dbProducts was already fetched above; build map from it.
+      // For KIOSK we fetch now.
       let customizationProductMap: Map<number, unknown> | null = null;
-      if (isKioskRequest) {
+      if (isCustomerRequest && customerProductMap) {
+        customizationProductMap = new Map(
+          Array.from(customerProductMap.entries()).map(([id, p]) => [id, p.customization_config])
+        );
+      } else if (isKioskRequest) {
         const kioskProductIds = rpcItems
           .map((item) => item.product_id)
           .filter((id): id is number => id !== null);
@@ -407,6 +413,7 @@ export async function POST(request: NextRequest) {
           }
         }
       }
+
 
       for (const item of rpcItems) {
         // Determine required_count from DB config or fall back to hardcoded map.
