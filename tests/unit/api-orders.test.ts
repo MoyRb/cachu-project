@@ -62,7 +62,7 @@ describe('PATCH /api/order-items/[id] — rejects x-role', () => {
 
 describe('GET /api/orders/[id]/ticket — CAJA access', () => {
   it('allows CAJA role to fetch a ticket', async () => {
-    vi.mocked(getStaffContext).mockResolvedValue({ role: 'CAJA', userId: 'u1' });
+    vi.mocked(getStaffContext).mockResolvedValue({ role: 'CAJA', userId: 'u1', accessToken: 'tok' });
     const mockSupabase = makeMockSupabaseAdmin();
 
     const orderChain = {
@@ -112,7 +112,7 @@ describe('GET /api/orders/[id]/ticket — CAJA access', () => {
   });
 
   it('PLANCHA role receives ticket without personal data', async () => {
-    vi.mocked(getStaffContext).mockResolvedValue({ role: 'PLANCHA', userId: 'u2' });
+    vi.mocked(getStaffContext).mockResolvedValue({ role: 'PLANCHA', userId: 'u2', accessToken: 'tok' });
     const mockSupabase = makeMockSupabaseAdmin();
 
     const orderChain = {

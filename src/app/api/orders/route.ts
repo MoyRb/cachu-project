@@ -313,10 +313,12 @@ export async function POST(request: NextRequest) {
       };
     });
 
-    // CUSTOMER REQUESTS: override name/price/station with server-authoritative DB values.
+    // CUSTOMER / KIOSK REQUESTS: override name/price/station with server-authoritative DB values.
     // The browser must never be trusted to set the price of a product.
-    type DbProduct = { id: number; name: string; price_cents: number; station: string; is_available: boolean; customization_config: unknown };
+    type DbProduct = { id: number; name: string; price_cents: number; station: string; is_available: boolean; is_archived: boolean; customization_config: unknown };
     let customerProductMap: Map<number, DbProduct> | null = null;
+    let kioskProductMap: Map<number, DbProduct> | null = null;
+
     if (isCustomerRequest) {
       const productIds = rpcItems
         .map((item) => item.product_id)
@@ -328,7 +330,7 @@ export async function POST(request: NextRequest) {
 
       const { data: dbProducts, error: productsError } = await supabase
         .from('products')
-        .select('id, name, price_cents, station, is_available, customization_config')
+        .select('id, name, price_cents, station, is_available, is_archived, customization_config')
         .in('id', productIds);
 
       if (productsError) {
@@ -347,7 +349,7 @@ export async function POST(request: NextRequest) {
         if (!dbProduct) {
           return jsonError(`Producto no encontrado: ${String(item.product_id)}`);
         }
-        if (!dbProduct.is_available) {
+        if (!dbProduct.is_available || dbProduct.is_archived) {
           return jsonError(`El producto "${dbProduct.name}" no está disponible.`);
         }
         // 409 if the cart has a stale price
@@ -366,6 +368,61 @@ export async function POST(request: NextRequest) {
           );
         }
         // Override with server-authoritative values — browser cannot set the price.
+        item.name_snapshot = dbProduct.name;
+        item.price_cents_snapshot = dbProduct.price_cents;
+        item.station = dbProduct.station;
+      }
+    }
+
+    if (isKioskRequest) {
+      const productIds = rpcItems
+        .map((item) => item.product_id)
+        .filter((id): id is number => id !== null);
+
+      if (productIds.length !== rpcItems.length) {
+        return jsonError('Todos los productos deben tener un ID válido.');
+      }
+
+      const { data: dbProducts, error: productsError } = await supabase
+        .from('products')
+        .select('id, name, price_cents, station, is_available, is_archived, customization_config')
+        .in('id', productIds);
+
+      if (productsError) {
+        throw new Error(productsError.message);
+      }
+
+      kioskProductMap = new Map<number, DbProduct>(
+        (dbProducts ?? []).map((p) => [p.id as number, p as unknown as DbProduct])
+      );
+
+      for (const item of rpcItems) {
+        if (item.product_id === null) {
+          return jsonError('Todos los productos deben tener un ID válido.');
+        }
+        const dbProduct = kioskProductMap!.get(item.product_id);
+        if (!dbProduct) {
+          return jsonError(`Producto no encontrado: ${String(item.product_id)}`);
+        }
+        if (!dbProduct.is_available || dbProduct.is_archived) {
+          return jsonError(`El producto "${dbProduct.name}" no está disponible.`);
+        }
+        // 409 if the kiosk is showing stale prices
+        if (item.price_cents_snapshot !== dbProduct.price_cents) {
+          return NextResponse.json(
+            {
+              error: 'catalog_changed',
+              changed: [{
+                product_id: item.product_id,
+                name: dbProduct.name,
+                old_price: item.price_cents_snapshot,
+                new_price: dbProduct.price_cents,
+              }],
+            },
+            { status: 409 }
+          );
+        }
+        // Override with server-authoritative values.
         item.name_snapshot = dbProduct.name;
         item.price_cents_snapshot = dbProduct.price_cents;
         item.station = dbProduct.station;
@@ -399,19 +456,10 @@ export async function POST(request: NextRequest) {
         customizationProductMap = new Map(
           Array.from(customerProductMap.entries()).map(([id, p]) => [id, p.customization_config])
         );
-      } else if (isKioskRequest) {
-        const kioskProductIds = rpcItems
-          .map((item) => item.product_id)
-          .filter((id): id is number => id !== null);
-        if (kioskProductIds.length > 0) {
-          const { data: kioskProducts } = await supabase
-            .from('products')
-            .select('id, name, customization_config')
-            .in('id', kioskProductIds);
-          if (kioskProducts) {
-            customizationProductMap = new Map(kioskProducts.map((p) => [p.id as number, p.customization_config]));
-          }
-        }
+      } else if (isKioskRequest && kioskProductMap) {
+        customizationProductMap = new Map(
+          Array.from(kioskProductMap.entries()).map(([id, p]) => [id, p.customization_config])
+        );
       }
 
 

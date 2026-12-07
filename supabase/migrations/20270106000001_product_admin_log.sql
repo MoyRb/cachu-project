@@ -10,3 +10,7 @@ CREATE TABLE IF NOT EXISTS public.product_admin_log (
 
 CREATE INDEX IF NOT EXISTS idx_product_admin_log_product ON public.product_admin_log(product_id);
 CREATE INDEX IF NOT EXISTS idx_product_admin_log_created ON public.product_admin_log(created_at);
+
+-- RLS: only service_role (API routes) can read or write this table.
+-- No policies = all direct PostgREST access with anon or authenticated keys is denied.
+ALTER TABLE public.product_admin_log ENABLE ROW LEVEL SECURITY;

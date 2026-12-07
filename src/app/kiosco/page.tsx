@@ -143,11 +143,11 @@ const formatItemNotes = (item: CartItem): string => {
 const hasItemCustomization = (item: CartItem) =>
   item.notes.trim().length > 0 || item.noIngredients.length > 0;
 
-const sortIngredientsByOptionOrder = (ingredients: string[]) => {
+const sortIngredientsByOptionOrder = (ingredients: string[], options: readonly string[] = WITHOUT_INGREDIENT_OPTIONS) => {
   const seen = new Set<string>();
   const selected = new Set(ingredients);
 
-  return WITHOUT_INGREDIENT_OPTIONS.filter((option) => {
+  return options.filter((option) => {
     if (!selected.has(option) || seen.has(option)) {
       return false;
     }
@@ -284,6 +284,7 @@ export default function KioscoPage() {
     selectedWithout: string[];
     selectedWith: string[];
     isHamburguesa: boolean;
+    sinOptions: readonly string[];
   } | null>(null);
   const [alitasSelectorState, setAlitasSelectorState] = useState<{
     mode: "add" | "edit";
@@ -693,9 +694,11 @@ export default function KioscoPage() {
           notes: "",
           noIngredients: [],
           withIngredients: [],
-          ingredientMode: isHamburguesasCategory(normalizeCategoryName(product.category))
-            ? "CON"
-            : "SIN",
+          ingredientMode: product.customization_config?.type === "none"
+            ? "SIN"
+            : isHamburguesasCategory(normalizeCategoryName(product.category))
+              ? "CON"
+              : "SIN",
           isAlitas: false,
           isIngredientCustomized: false,
         },
@@ -753,18 +756,23 @@ export default function KioscoPage() {
 
     const product = products.find((productItem) => productItem.id === targetItem.productId);
     const isHamburguesa = isHamburguesasCategory(normalizeCategoryName(product?.category ?? null));
+    const sinOptions: readonly string[] =
+      product?.customization_config?.type === "sin_list"
+        ? product.customization_config.options
+        : WITHOUT_INGREDIENT_OPTIONS;
     const selectedWith =
       targetItem.withIngredients.length > 0
-        ? sortIngredientsByOptionOrder(targetItem.withIngredients)
+        ? sortIngredientsByOptionOrder(targetItem.withIngredients, sinOptions)
         : targetItem.ingredientMode === "CON"
-          ? sortIngredientsByOptionOrder(targetItem.noIngredients)
+          ? sortIngredientsByOptionOrder(targetItem.noIngredients, sinOptions)
           : [];
 
     setWithoutModalState({
       cartItemId: targetCartItemId,
-      selectedWithout: sortIngredientsByOptionOrder(targetItem.noIngredients),
+      selectedWithout: sortIngredientsByOptionOrder(targetItem.noIngredients, sinOptions),
       selectedWith,
       isHamburguesa,
+      sinOptions,
     });
   };
 
@@ -820,9 +828,9 @@ export default function KioscoPage() {
         item.cartItemId === withoutModalState.cartItemId
           ? {
               ...item,
-              noIngredients: sortIngredientsByOptionOrder(withoutModalState.selectedWithout),
+              noIngredients: sortIngredientsByOptionOrder(withoutModalState.selectedWithout, withoutModalState.sinOptions),
               withIngredients: withoutModalState.isHamburguesa
-                ? sortIngredientsByOptionOrder(withoutModalState.selectedWith).filter(
+                ? sortIngredientsByOptionOrder(withoutModalState.selectedWith, withoutModalState.sinOptions).filter(
                     (ingredient) =>
                       !withoutModalState.selectedWithout.includes(ingredient),
                   )
@@ -1512,14 +1520,16 @@ export default function KioscoPage() {
                   Editar ingredientes
                 </Button>
               ) : null}
-              <Button
-                size="md"
-                variant="secondary"
-                type="button"
-                onClick={() => openWithoutModal(item)}
-              >
-                Personalizar
-              </Button>
+              {products.find((p) => p.id === item.productId)?.customization_config?.type !== "none" ? (
+                <Button
+                  size="md"
+                  variant="secondary"
+                  type="button"
+                  onClick={() => openWithoutModal(item)}
+                >
+                  Personalizar
+                </Button>
+              ) : null}
               {item.noIngredients.length > 0 ? (
                 <Button
                   size="md"
@@ -1962,7 +1972,7 @@ export default function KioscoPage() {
                       QUITAR INGREDIENTES — Selecciona lo que va SIN
                     </p>
                     <div className="flex flex-wrap gap-3">
-                      {WITHOUT_INGREDIENT_OPTIONS.map((ingredient) => {
+                      {withoutModalState.sinOptions.map((ingredient) => {
                         const isSelected = withoutModalState.selectedWithout.includes(ingredient);
                         return (
                           <button
@@ -1986,7 +1996,7 @@ export default function KioscoPage() {
                       AGREGAR / SOLO CON — Selecciona lo que va CON
                     </p>
                     <div className="flex flex-wrap gap-3">
-                      {WITHOUT_INGREDIENT_OPTIONS.map((ingredient) => {
+                      {withoutModalState.sinOptions.map((ingredient) => {
                         const isSelected = withoutModalState.selectedWith.includes(ingredient);
                         return (
                           <button
@@ -2011,7 +2021,7 @@ export default function KioscoPage() {
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-3 pb-4">
-                  {WITHOUT_INGREDIENT_OPTIONS.map((ingredient) => {
+                  {withoutModalState.sinOptions.map((ingredient) => {
                     const isSelected = withoutModalState.selectedWithout.includes(ingredient);
                     return (
                       <button
@@ -2051,7 +2061,11 @@ export default function KioscoPage() {
       <ItemCustomizerModal
         isOpen={Boolean(itemCustomizerState.productName)}
         productName={itemCustomizerState.productName ?? "Producto"}
-        options={INGREDIENT_OPTIONS}
+        options={
+          itemCustomizerState.product?.customization_config?.type === "ingredient_pick"
+            ? itemCustomizerState.product.customization_config.options
+            : INGREDIENT_OPTIONS
+        }
         requiredCount={itemCustomizerState.requiredCount}
         selectedOptions={itemCustomizerState.selectedIngredients}
         note={itemCustomizerState.note}
@@ -2075,7 +2089,10 @@ export default function KioscoPage() {
               </h2>
             </div>
             <div className="grid gap-3">
-              {ALITAS_FLAVORS.map((flavor) => (
+              {(alitasSelectorState.product?.customization_config?.type === "flavor_picker"
+                ? alitasSelectorState.product.customization_config.options
+                : ALITAS_FLAVORS
+              ).map((flavor) => (
                 <Button
                   key={flavor}
                   size="xl"

@@ -67,18 +67,27 @@ export async function POST(
       }
     }
 
-    await supabase
+    const { error: updateErr } = await supabase
       .from('products')
       .update({ image_url: publicUrl })
       .eq('id', productId);
 
-    await supabase.from('product_admin_log').insert({
+    if (updateErr) {
+      // DB write failed — clean up the orphaned upload and report the error.
+      await supabase.storage.from('product-images').remove([path]);
+      return jsonError(updateErr.message, 500);
+    }
+
+    const { error: logErr } = await supabase.from('product_admin_log').insert({
       product_id: productId,
       admin_id: auth.userId,
       action: 'image_changed',
       old_value: { image_url: product.image_url },
       new_value: { image_url: publicUrl },
     });
+    if (logErr) {
+      return jsonError(logErr.message, 500);
+    }
 
     return NextResponse.json({ image_url: publicUrl });
   } catch (err) {

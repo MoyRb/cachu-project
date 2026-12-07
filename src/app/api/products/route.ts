@@ -13,6 +13,7 @@ export async function GET() {
         "id,name,description,price_cents,station,is_available,image_url,customization_config,is_archived,category:categories(name)",
       )
       .eq("is_archived", false)
+      .order("sort_order", { ascending: true })
       .order("id", { ascending: true });
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
